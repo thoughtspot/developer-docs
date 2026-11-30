@@ -22,8 +22,8 @@ module.exports = {
         //   'https://developers.thoughtspot.com/docs/26.3.0.cl?pageid=whats-new'
         // - GA: ' /docs/whats-new'
         //linkHref: '/docs/whats-new',
-        linkHref: '/docs/26.11.0.cl?pageid=whats-new',
-        linkText: 'Version 26.11.0.cl',
+        linkHref: '/docs/26.12.0.cl?pageid=whats-new',
+        linkText: 'Version 26.12.0.cl',
         openInNewTab: true,
     },
     TYPE_DOC_PREFIX: 'typedoc',
@@ -48,40 +48,10 @@ module.exports = {
     },
     VERSION_DROPDOWN: [
         {
-            label: '26.11.0.cl',
+            label: '26.12.0.cl',
             link: ' ',
             subLabel: 'Cloud (Latest)',
-            iframeUrl: 'https://developer-docs-26-11-0-cl.vercel.app/docs/',
-        },
-        {
-           label: '26.10.0.cl',
-           link: '26.10.0.cl',
-           subLabel: 'Cloud',
-           iframeUrl: 'https://developer-docs-26-10-0-cl.vercel.app/docs/',
-        },
-        {
-           label: '26.9.0.cl',
-           link: '26.9.0.cl',
-           subLabel: 'Cloud',
-           iframeUrl: 'https://developer-docs-26-9-0-cl.vercel.app/docs/',
-        },
-        {
-           label: '26.9.0.sw',
-           link: '26.9.0.sw',
-           subLabel: 'Software (Latest)',
-           iframeUrl: 'https://visual-embed-sdk-26-9.vercel.app/docs/',
-        },
-        {
-           label: '26.3.0.sw',
-           link: '26.3.0.sw',
-           subLabel: 'Software',
-           iframeUrl: 'https://visual-embed-sdk-26-3.vercel.app/docs/',
-        },
-        {
-           label: '10.10.0.sw',
-           link: '10.10.0.sw',
-           subLabel: 'Software',
-           iframeUrl: 'https://visual-embed-sdk-10-10.vercel.app/docs/',
+            iframeUrl: 'https://developer-docs-26-12-0-cl.vercel.app/docs/',
         },
     ],
     CUSTOM_PAGE_ID: {
