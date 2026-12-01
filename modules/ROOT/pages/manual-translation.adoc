@@ -12,10 +12,13 @@ The Manual Translation REST APIs let administrators and developers supply custom
 
 * Upload a CSV file containing custom translations for one or more locales
 * Export existing translations for review and editing
+* Export a CSV template of the translatable strings of one or more Liveboards, ready for translation
 * Retrieve a translation bundle for a specific locale at runtime
 * Delete all translations for an org or a cluster
 
 These APIs are available from ThoughtSpot Cloud 26.7.0 onwards.
+
+The template export API is available from ThoughtSpot Cloud 27.1.0.cl onwards.
 
 [NOTE]
 ====
@@ -23,7 +26,7 @@ To manage manual translations through the ThoughtSpot Admin portal instead of th
 ====
 
 == Before you begin
-The import, export, and delete endpoints require `ADMINISTRATION` (**Can administer ThoughtSpot**), `ORG_ADMINISTRATION` (**Can administer Org**), or APPLICATION_ADMINISTRATION (**Can administer application**) privileges.
+The import, export, template export, and delete endpoints require `ADMINISTRATION` (**Can administer ThoughtSpot**), `ORG_ADMINISTRATION` (**Can administer Org**), or APPLICATION_ADMINISTRATION (**Can administer application**) privileges.
 
 The translation bundle endpoint (`POST /api/rest/2.0/localizations/manual-translation/locales/{locale}/export`) does not require administrator privileges and is accessible to all authenticated users.
 
@@ -132,6 +135,64 @@ To export or download manual translated terms and labels in a CSV file, use the 
 |===
 
 A successful request returns HTTP `200 OK` with the CSV file in the response body and a `Content-Disposition: attachment; filename=manual-translation.csv` response header. If no translations have been uploaded for the specified scope, the API returns HTTP `404 Not Found`.
+
+[#export-translation-template]
+=== Export a translation template
+// SOURCE: SCAL-344635; export-manual-translation-template.md (REST API reference)
+// TODO: verify with engineering: the Org scope section says that all endpoints accept an optional scope parameter, but the template export reference lists only liveboard_identifiers
+To get a CSV template of the translatable strings of one or more Liveboards, use the `/api/rest/2.0/localizations/manual-translation/template/export` API endpoint. Translate the strings in the template, and then upload the completed file with the <<_import_manual_translations,import>> endpoint.
+
+[width="100%", cols="2,4"]
+[options="header"]
+|===
+| Parameter | Description
+| `liveboard_identifiers` | Array of Liveboard GUIDs or names. Specify 1 to 50 Liveboards. Names are resolved in the current Org. If more than one Liveboard has the given name, use its GUID.
+|===
+
+The CSV file has the same columns as the import file: `content`, `locale`, and `translated-content`. Each row lists one string in `content` and leaves `locale` and `translated-content` empty. Fill in both columns, and then upload the file. Use lowercase locale values, as described in <<csv-format,CSV file format>>.
+
+The template includes the following strings:
+
+* The Liveboard title and description
+* Tab names
+* The names of the personalized views of the Liveboard
+* The titles and descriptions of visualizations and groups
+* The text of note tiles
+
+Note the following behavior:
+
+* ThoughtSpot lists note tile text the way it matches the text when it displays the Liveboard. Each heading, paragraph, list item, table cell, and line is a separate row, and so is each part of a line that has its own formatting or link. ThoughtSpot applies manual translations to a note tile only when every row of the note tile is translated.
+* A string that appears more than once is listed once.
+* The template leaves out strings that the import does not accept: text longer than 2000 characters, text that starts with `=`, `+`, `-`, `@`, a tab, or the `\r` character, and text that contains HTML tags, script content, or control characters. The `X-ThoughtSpot-Excluded-Content-Count` response header returns the number of strings left out.
+
+A successful request returns HTTP `200 OK` with the CSV file in the response body. If a Liveboard is not found or you cannot access it, the request fails and no file is returned.
+
+[width="100%", cols="1,4"]
+[options="header"]
+|===
+| HTTP status | Description
+| `400` | Invalid request, or a Liveboard was not found.
+| `401` | Unauthorized access.
+| `403` | Forbidden access, or no access to a Liveboard.
+| `409` | More than one Liveboard has the given name. Use the GUID.
+| `500` | Unexpected error.
+|===
+
+The following example exports a template for a Liveboard:
+
+[source,bash]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-host}/api/rest/2.0/localizations/manual-translation/template/export' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "liveboard_identifiers": [
+    "{LIVEBOARD_GUID}"
+  ]
+}' \
+  -o translation-template.csv
+----
 
 === Get translation bundle
 To retrieve a JSON map of all manual translations for a specific locale, use the `/api/rest/2.0/localizations/manual-translation/locales/{locale}/export` API endpoint.   This endpoint can be used by the embedding applications to load custom translations at runtime, for example, to apply translations during initialization of an embedded ThoughtSpot component.
