@@ -1,8 +1,13 @@
 import { useState } from 'react';
-import { DOC_HOST_EVENTS, IS_TOP_NAVBAR_PARAM } from '../configs/doc-configs';
+import {
+    DOC_HOST_EVENTS,
+    IS_DARK_MODE_PARAM,
+    IS_TOP_NAVBAR_PARAM,
+} from '../configs/doc-configs';
 import { useDocHostEventSubscription } from './doc-host-events';
 
 export interface EmbedConfig {
+    isDarkMode: boolean;
     isTopNavbar: boolean;
 }
 
@@ -21,6 +26,11 @@ type EmbedConfigSchema = {
 };
 
 export const EMBED_CONFIG_SCHEMA: EmbedConfigSchema = {
+    isDarkMode: {
+        param: IS_DARK_MODE_PARAM,
+        parse: parseBoolean,
+        defaultValue: false,
+    },
     isTopNavbar: {
         param: IS_TOP_NAVBAR_PARAM,
         parse: parseBoolean,

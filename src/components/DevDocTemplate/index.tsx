@@ -222,7 +222,13 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
         typeof window !== 'undefined' &&
         new URLSearchParams(location.search).get('_iframe') === '1';
 
-    const { isTopNavbar } = useEmbedConfig(location.search, !isPublicSiteOpen);
+    const embedConfig = useEmbedConfig(location.search, !isPublicSiteOpen);
+    const { isTopNavbar } = embedConfig;
+
+    useEffect(() => {
+        if (isPublicSiteOpen) return;
+        setDarkMode(embedConfig.isDarkMode);
+    }, [embedConfig.isDarkMode, isPublicSiteOpen]);
 
     // The walkthroughs overview is a card-grid landing page (like home) — no
     // in-page nav to browse, so skip the left sidebar entirely and let the
