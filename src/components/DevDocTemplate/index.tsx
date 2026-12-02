@@ -13,7 +13,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { Seo } from '../Seo';
 import { queryStringParser, isPublicSite } from '../../utils/app-utils';
 import { useRadianceTheme } from '../../utils/radiance';
-import { useEmbedConfig } from '../../utils/embed-config';
+import { getEmbedConfig, useEmbedConfig } from '../../utils/embed-config';
 import { passThroughHandler, fetchChild, getPageIdFromHref } from '../../utils/doc-utils';
 import Header from '../Header';
 import SecondaryHeader, { DocCategory, CATEGORY_PAGEIDS, CATEGORY_NAV_ID } from '../SecondaryHeader';
@@ -140,6 +140,13 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
     });
     const [isDarkMode, setDarkMode] = useState<boolean>(() => {
         if (typeof window === 'undefined') return false;
+        if (!isPublicSite(location.search)) {
+            const { isDarkMode: hostDarkMode } = getEmbedConfig();
+            if (hostDarkMode !== null) return hostDarkMode;
+            const storedChoice = localStorage.getItem('themeMode');
+            if (storedChoice) return storedChoice === 'dark';
+            return false;
+        }
         // URL param takes highest priority (set by embedding product to pass its theme).
         const urlParams = new URLSearchParams(window.location.search);
         const darkModeParam = urlParams.get('isDarkMode');
@@ -147,12 +154,6 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
             const isDark = darkModeParam === 'true';
             localStorage.setItem('themeMode', isDark ? 'dark' : 'light');
             return isDark;
-        }
-        // In-product (embedded) presentation always uses light mode — product UI has no theme toggle.
-        if (!isPublicSite(location.search)){
-            const explicitChoice = localStorage.getItem('themeMode');
-            if (explicitChoice) return explicitChoice === 'dark';
-            return false;
         }
         /* themeMode is only written when the user explicitly clicks the toggle.
            If absent, follow OS preference fresh every load. */
@@ -222,11 +223,11 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
         typeof window !== 'undefined' &&
         new URLSearchParams(location.search).get('_iframe') === '1';
 
-    const embedConfig = useEmbedConfig(location.search, !isPublicSiteOpen);
+    const embedConfig = useEmbedConfig(!isPublicSiteOpen);
     const { isTopNavbar } = embedConfig;
 
     useEffect(() => {
-        if (isPublicSiteOpen) return;
+        if (isPublicSiteOpen || embedConfig.isDarkMode === null) return;
         setDarkMode(embedConfig.isDarkMode);
     }, [embedConfig.isDarkMode, isPublicSiteOpen]);
 
