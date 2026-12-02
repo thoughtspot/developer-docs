@@ -10,8 +10,6 @@ export type EmbedConfigKey = keyof EmbedConfig;
 
 export const parseBoolean = (value: string): boolean => value === 'true';
 
-export const parseString = (value: string): string => value;
-
 interface EmbedConfigParam<V> {
     param: string;
     parse: (value: string) => V;
