@@ -142,6 +142,7 @@ module.exports = {
                 'process-conversation-output', 'spotter-memory-migration', 'spotter-apis-classic',
                 'spotter-nl-instructions', 'timezone-aware-filtering', 'style-customization-apis',
                 'manual-translation-api',
+                'column-aliases-api', 'metadata-index-apis', 'fetch-sql-query', 'spotter-context-migration',
                 'webhooks-rest-api', 'rest-v2-changelog', 'rest-v1-changelog',
             ],
         },
