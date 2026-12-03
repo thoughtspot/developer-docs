@@ -13,7 +13,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { Seo } from '../Seo';
 import { queryStringParser, isPublicSite } from '../../utils/app-utils';
 import { useRadianceTheme } from '../../utils/radiance';
-import { getEmbedConfig, useEmbedConfig } from '../../utils/embed-config';
+import { EmbedConfig, getEmbedConfig } from '../../utils/embed-config';
 import { passThroughHandler, fetchChild, getPageIdFromHref } from '../../utils/doc-utils';
 import Header from '../Header';
 import SecondaryHeader, { DocCategory, CATEGORY_PAGEIDS, CATEGORY_NAV_ID } from '../SecondaryHeader';
@@ -44,6 +44,7 @@ import {
     CUSTOM_PAGE_ID,
     BUILD_ENVS,
     VERSION_DROPDOWN,
+    DOC_HOST_EVENTS,
 } from '../../configs/doc-configs';
 import {
     LEFT_NAV_WIDTH_DESKTOP,
@@ -223,8 +224,8 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
         typeof window !== 'undefined' &&
         new URLSearchParams(location.search).get('_iframe') === '1';
 
-    const embedConfig = useEmbedConfig(!isPublicSiteOpen);
-    const { isTopNavbar } = embedConfig;
+    const [embedConfig, setEmbedConfig] = useState<EmbedConfig>(getEmbedConfig);
+    const isTopNavbar = !isPublicSiteOpen && embedConfig.isTopNavbar;
 
     useEffect(() => {
         if (isPublicSiteOpen || embedConfig.isDarkMode === null) return;
@@ -443,6 +444,13 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
     // Listen for messages from the iframe
     useEffect(() => {
         const handleMessage = (e) => {
+            if (
+                e.data?.type === DOC_HOST_EVENTS.UPDATE_EMBED_CONFIG &&
+                e.data?.data
+            ) {
+                setEmbedConfig(e.data.data);
+                return;
+            }
             if (e.data?.params || e.data?.subsection) {
                 console.log('Iframe message:', e.data);
 
