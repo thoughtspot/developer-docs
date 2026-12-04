@@ -1,4 +1,5 @@
 import {
+    HIDE_SPOTTER_CODE_PARAM,
     IS_DARK_MODE_PARAM,
     IS_TOP_NAVBAR_PARAM,
 } from '../configs/doc-configs';
@@ -6,6 +7,7 @@ import {
 export interface EmbedConfig {
     isDarkMode: boolean | null;
     isTopNavbar: boolean;
+    hideSpotterCode: boolean;
 }
 
 type EmbedConfigKey = keyof EmbedConfig;
@@ -30,6 +32,11 @@ const EMBED_CONFIG_SCHEMA: EmbedConfigSchema = {
     },
     isTopNavbar: {
         param: IS_TOP_NAVBAR_PARAM,
+        parse: parseBoolean,
+        defaultValue: false,
+    },
+    hideSpotterCode: {
+        param: HIDE_SPOTTER_CODE_PARAM,
         parse: parseBoolean,
         defaultValue: false,
     },
