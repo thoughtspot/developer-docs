@@ -33,6 +33,7 @@ module.exports = {
     IS_PUBLIC_SITE_OPEN: 'isPublicSiteOpen',
     IS_TOP_NAVBAR_PARAM: 'isTopNavbar',
     IS_DARK_MODE_PARAM: 'isDarkMode',
+    HIDE_SPOTTER_CODE_PARAM: 'hideSpotterCode',
     DOC_HOST_EVENTS: {
         UPDATE_EMBED_CONFIG: 'updateEmbedConfig',
     },

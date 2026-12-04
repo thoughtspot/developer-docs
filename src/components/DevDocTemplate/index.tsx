@@ -226,6 +226,7 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
 
     const [embedConfig, setEmbedConfig] = useState<EmbedConfig>(getEmbedConfig);
     const isTopNavbar = !isPublicSiteOpen && embedConfig.isTopNavbar;
+    const hideSpotterCode = !isPublicSiteOpen && embedConfig.hideSpotterCode;
 
     useEffect(() => {
         if (isPublicSiteOpen || embedConfig.isDarkMode === null) return;
@@ -759,6 +760,7 @@ if (isVersionedIframe) {
         const classNames: string[] = [];
         if (isEmbeddedContext()) classNames.push('embedded-mode');
         if (isTopNavbar) classNames.push('top-navbar-mode');
+        if (hideSpotterCode) classNames.push('hide-spotter-code');
         return classNames.join(' ');
     };
 
