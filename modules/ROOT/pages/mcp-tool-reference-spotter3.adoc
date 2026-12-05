@@ -192,7 +192,7 @@ call_mcp_tool(
 === Response
 Each poll returns a wrapper object with an `is_done` flag and a `session_updates` array. Session updates stream across multiple polling calls. Accumulate them all before rendering the final answer.
 
-`session_updates` objects use three `type` values:
+`session_updates` objects use four `type` values:
 
 [cols="1,1,3", options="header"]
 |====
@@ -206,7 +206,9 @@ Render these immediately so the user sees progress in real time.
 |`text_chunk`|`true` (thinking) or `false` (final)
 |A fragment of Spotter's narration. Concatenate chunks to form the complete narration string.
 When `is_thinking` is `false`, the chunk is part of the final answer narration, not an intermediate thinking step.
-
+|`text`|`false`
+|A complete, standalone message from Spotter, such as a clarification, a caveat, or an assumption Spotter made during the analysis.
+Unlike `text_chunk`, a `text` update is not a fragment. Render it as its own message and do not concatenate it with other updates.
 |`answer`|`true` or `false`
 |The analytical result. Contains a title, the ThoughtSpot search query used, an embeddable `iframe_url`, and an `answer_id` for creating dashboards.
 The same answer can arrive twice in one response, once with `is_thinking: true` and once with `is_thinking: false`. Both updates carry the same `answer_id`. Render the answer once, and use the `answer_id` to remove duplicates.
@@ -266,6 +268,11 @@ Poll returning the final answer:
     },
     {
       "is_thinking": false,
+      "type": "text",
+      "text": "Note: This result excludes returns processed after the quarter closed."
+    },
+    {
+      "is_thinking": false,
       "type": "answer",
       "answer_id": "{\"session_id\":\"1a3d...\",\"gen_no\":2}",
       "answer_title": "Total sales by region",
@@ -285,24 +292,25 @@ The `step_notification` type was introduced alongside the default response forma
 === Handling streamed responses
 Spotter queries are processed asynchronously and streamed in real time. This means the full response is never contained in a single `get_session_updates` call.
 
-Each call to `get_session_updates` returns only the updates generated since the previous call. The `session_updates` array may indicate that Spotter is still processing with an `is_thinking` state, may include intermediate updates, or may contain several updates at once. Updates typically arrive as `step_notification` or `text_chunk` types, reflecting Spotter's ongoing reasoning, before the final answer update is provided. This intermediate content shows Spotter's step-by-step thought process and should be preserved and presented to the user for transparency into how the answer is derived.
+Each call to `get_session_updates` returns only the updates generated since the previous call. The `session_updates` array may indicate that Spotter is still processing with an `is_thinking` state, may include intermediate updates, or may contain several updates at once. Updates typically arrive as `step_notification` or `text_chunk` types, reflecting Spotter's ongoing reasoning, before the final answer update is provided. Spotter can also send `text` updates, which are complete messages such as clarifications, caveats, or assumptions. This intermediate content shows Spotter's step-by-step thought process and should be preserved and presented to the user for transparency into how the answer is derived.
 
 A typical response sequence might look like:
 
 . Step headings: `step_notification` updates announcing each step Spotter is about to start.
 . Thinking narration: `text_chunk` updates with `is_thinking: true` describing what Spotter is doing.
 . The answer: an `answer` update containing the visualization title, the underlying query, the `answer_id`, and the embeddable iframe URL. The same answer can arrive again with `is_thinking: false`.
-. Final narration: `text_chunk` updates with `is_thinking: false`. This text can explain assumptions, filters applied, or ambiguities in the question, and can include a Markdown summary of the results, such as key takeaways. It can arrive before and after the `answer` update, so the `answer` is not always the last update.
+. Final narration: `text_chunk` updates with `is_thinking: false`, and complete `text` updates. This text can explain assumptions, filters applied, or ambiguities in the question, and can include a Markdown summary of the results. It can arrive before and after the `answer` update, so the `answer` is not always the last update.
 
 This means a complete response might span 5–20+ `get_session_updates` calls and contain many `session_update` objects before `is_done` becomes `true`. All of this content, the thinking, the narration, and the final answer, should be accumulated and presented together to give the user the full picture.
 
 === Default response format
-Includes three types, `step_notification`, `text_chunk`, `answer`. Flat, fixed keys, `is_thinking` as the top-level flag that distinguishes intermediate reasoning from the final answer.
+Includes four types, `step_notification`, `text_chunk`, `text`, `answer`. Flat, fixed keys, `is_thinking` as the top-level flag that distinguishes intermediate reasoning from the final answer.
 
 [source,json]
 ----
 {"is_thinking":true,"type":"step_notification","text":"Searching data models"}
 {"is_thinking":true,"type":"text_chunk","text":" to find the most relevant dataset..."}
+{"is_thinking":false,"type":"text","text":"Note: This result excludes returns processed after the quarter closed."}
 {"is_thinking":false,"type":"answer",
  "answer_id":"{\"session_id\":\"1a3d...\",\"gen_no\":2}",
  "answer_title":"Total sales by region",
@@ -318,13 +326,13 @@ Each item in the `session_updates` list is a `session_update` object. The `type`
 [cols="2,2,4", options="header"]
 |====
 |Field|Type|Description
-.3+|`type`
+.4+|`type`
 |`"step_notification"`|A short heading announcing the step Spotter is about to start, such as `Searching data models` or `Running query`.
 |`"text_chunk"` | A streaming fragment of Spotter's narration. Concatenate all chunks to reconstruct the full text.
+|`text`|__String__|The text content of the message. Present only when `type` is `"step_notification"`, `"text_chunk"`, or `"text"`. For `"text_chunk"` updates, concatenate all chunks to form the complete message. For `"text"` updates, the value is already the complete message.
 |`"answer"`|Populates `answer_title`, `answer_query`, `answer_data_source_id`, `iframe_url` fields. A data visualization result with a title, the underlying query, and an embeddable URL.
-|`is_thinking`|__Boolean__|`true` for intermediate reasoning (`step_notification` updates and thinking `text_chunk` updates). `false` for the final narration and the answer.
+|`is_thinking`|__Boolean__|`true` for intermediate reasoning (`step_notification` updates and thinking `text_chunk` updates). `false` for the final narration (`text_chunk` and `text` updates) and the answer.
 |`answer_id`|__String__|Identifier of the answer. Present only when `type` is `"answer"`. Pass it as is to `create_dashboard`.
-|`text`|__String__|The text content of the message. Present only when `type` is `"step_notification"` or `"text_chunk"`. For `"text_chunk"` updates, concatenate all chunks to form the complete message.
 |`answer_title`|__String__|A human-readable title describing what the answer shows. Present only when `type` is `"answer"`.
 |`answer_data_source_id`|__String__|GUID of the data source used to generate the answer. Present only when `type` is `"answer"`.
 |`answer_query`|__String__|The search query ThoughtSpot used to generate the answer. Present only when `type` is `"answer"`. Useful for explaining to users what data was queried or for diagnosing unexpected results.
@@ -352,6 +360,8 @@ The full response does not include a preconstructed `iframe_url`. You must build
              "tool_code":"SEARCHING_DATASETS","tool_title":"Searching for Datasets"}}
 {"id":"m2xDLBXcPF5D","type":"text-chunk","group_id":"br31Y9vnKmDp",
  "metadata":{"format":"markdown","type":"thinking"},"content":" to find a"}
+{"id":"Qk3vTn8Lw0aE","type":"text","group_id":"Zr9uYc2HdPqS",
+ "content":"Note: This result excludes returns processed after the quarter closed."}
 {"id":"SpzpcgHBt_Pm","type":"answer","group_id":"TlhE-TPW05tu",
  "title":"total sales by region",
  "answer_id":"{\"session_id\":\"fc3bd346-...\",\"gen_no\":2}",
