@@ -31,6 +31,12 @@ module.exports = {
     DEFAULT_PREVIEW_HOST: 'https://try-everywhere.thoughtspot.cloud/v2',
     DEFAULT_APP_ROOT: '/everywhere',
     IS_PUBLIC_SITE_OPEN: 'isPublicSiteOpen',
+    IS_TOP_NAVBAR_PARAM: 'isTopNavbar',
+    IS_DARK_MODE_PARAM: 'isDarkMode',
+    HIDE_SPOTTER_CODE_PARAM: 'hideSpotterCode',
+    DOC_HOST_EVENTS: {
+        UPDATE_EMBED_CONFIG: 'updateEmbedConfig',
+    },
     TS_DEMO_LOGIN: '/callosum/v1/session/demo/login',
     TS_SESSION_TOKEN: '/prism/?op=GetSessionToken',
     TS_INFO: '/callosum/v1/session/info',
