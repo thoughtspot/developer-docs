@@ -22,8 +22,8 @@ module.exports = {
         //   'https://developers.thoughtspot.com/docs/26.3.0.cl?pageid=whats-new'
         // - GA: ' /docs/whats-new'
         //linkHref: '/docs/whats-new',
-        linkHref: '/docs/26.12.0.cl?pageid=whats-new',
-        linkText: 'Version 26.12.0.cl',
+        linkHref: '/docs/27.1.0.cl?pageid=whats-new',
+        linkText: 'Version 27.1.cl',
         openInNewTab: true,
     },
     TYPE_DOC_PREFIX: 'typedoc',
@@ -48,10 +48,10 @@ module.exports = {
     },
     VERSION_DROPDOWN: [
         {
-            label: '26.12.0.cl',
+            label: '27.1.0.cl',
             link: ' ',
             subLabel: 'Cloud (Latest)',
-            iframeUrl: 'https://developer-docs-26-12-0-cl.vercel.app/docs/',
+            iframeUrl: 'https://developer-docs-27-1-0-cl.vercel.app/docs/',
         },
     ],
     CUSTOM_PAGE_ID: {
