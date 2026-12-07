@@ -8,17 +8,16 @@
 :keywords: Spotter context, context layer, context migration, context export, context import, business definitions, guardrails, REST API
 
 // SOURCE: export-context.md, import-context.md (REST API reference)
-Context is the knowledge that Spotter uses to answer questions: metrics, business definitions, answer plans, instructions, guardrails, and data guides. ThoughtSpot provides public REST API v2 endpoints to export and import Spotter context for the following purposes:
+Context is the knowledge that Spotter uses to answer questions: metrics, business definitions, answer plans, instructions, guardrails, and data guides. Each piece of context is called an entity. ThoughtSpot provides REST API endpoints to export and import Spotter context. Use these endpoints to:
 
-* To move validated context from a development environment to production.
-* To edit context in a file and import it into another environment.
+* Move validated context from a development environment to production.
+* Edit context in a file and import it into another environment.
 
-These APIs are available from ThoughtSpot Cloud 27.1.0.cl onwards, for Orgs that use the context layer.
+These APIs are available in ThoughtSpot Cloud 27.1.0.cl and later, for Orgs that use the context layer.
 
 [NOTE]
 ====
-* Orgs that store Spotter memory instead of context use the xref:spotter-ai-memory-api.adoc[Spotter memory migration API].
-* These endpoints require Spotter. To enable Spotter on your cluster, contact ThoughtSpot Support.
+Orgs that store Spotter memory instead of context use the xref:spotter-ai-memory-api.adoc[Spotter memory migration API]. The `POST /api/rest/2.0/ai/memory/export` and `POST /api/rest/2.0/ai/memory/import` endpoints of that API are deprecated in ThoughtSpot Cloud 27.1.0.cl and later. For more information, see xref:deprecated-features.adoc#memoryMigrationApis[Spotter memory migration APIs].
 ====
 
 == Context migration workflow
@@ -26,47 +25,48 @@ To migrate Spotter context from a source environment to a target environment:
 
 . <<export-context, Export Spotter context from the source>> +
 Call `POST /api/rest/2.0/ai/context/export` with the models, Spotter analysts, or Org-level context to export.
-. Edit the exported file as needed.
+. Edit the exported file as needed. +
+For information about the structure of the file, see <<context-file-format, File format>>.
 . <<import-context, Import Spotter context into the target>> +
-Call `POST /api/rest/2.0/ai/context/import` with `dry_run` set to `true` to validate the file and preview the changes. Then run it with `dry_run` set to `false` to apply them.
+Call `POST /api/rest/2.0/ai/context/import` with `dry_run` set to `true` to validate the file and preview the changes. Then call it again with `dry_run` set to `false` to apply them.
 
 === Required permissions
-To use the Spotter context migration APIs, you need Spotter access: the `ADMINISTRATION`, `CAN_MANAGE_SPOTTER`, or `CAN_USE_SPOTTER` privilege. You also need the right to write each scope that the export or import involves:
+To use the Spotter context migration APIs, you need Spotter access: the `ADMINISTRATION`, `CAN_MANAGE_SPOTTER`, or `CAN_USE_SPOTTER` privilege. You also need permission to modify the context of every model, Spotter analyst, or Org that the export or import covers. The required permission depends on the type of object:
 
-* *Each model*: Edit access, or view access together with the `CAN_MANAGE_SPOTTER` privilege or the `SPOTTER_COACHING_PRIVILEGE` on that model.
-* *Each Spotter analyst*: You created it, it is shared with you in `MODIFY` mode, you have the `ADMINISTRATION` privilege, or you have the `CAN_MANAGE_SPOTTER` privilege together with view access to it.
+* *Each model*: Edit access to the model, or view access together with the `CAN_MANAGE_SPOTTER` privilege or the `SPOTTER_COACHING_PRIVILEGE` on the model.
+* *Each Spotter analyst*: You created the analyst, someone shared it with you in `MODIFY` mode (the `share_mode` of the `shareAnalyst` API), you have the `ADMINISTRATION` privilege, or you have the `CAN_MANAGE_SPOTTER` privilege together with view access to the analyst.
 * *Org-level context or the whole Org*: The `ADMINISTRATION` privilege.
 
-Use a bearer token for the Org whose context you export or import.
+Use a bearer token for the Org whose context you export or import. If you do not have the required permission, the export API returns a `403` error, and the import API returns an `ACCESS_DENIED` validation failure.
 
 [#export-context]
 == Exporting Spotter context
-The `/api/rest/2.0/ai/context/export` API endpoint exports the context of a selection of models, Spotter analysts, and Org-level context as a single YAML file. You can edit the file and import it into another environment.
+The `/api/rest/2.0/ai/context/export` API endpoint exports the context of the models, Spotter analysts, and Org-level context that you select as a single YAML file. You can edit the file and import it into another environment.
 
 === Request parameters
-Select what to export with any combination of the following parameters. A request that selects nothing is rejected. So is a request whose selection covers no context, because the file would have nothing to import.
+Use any combination of the following parameters to select what to export. The API rejects a request that selects nothing, or whose selection includes no context, because the file would have nothing to import.
 
 [cols="2,4", options="header"]
 |===
 | Parameter | Description
 | `model_identifiers` +
 __Array of strings__
-| Globally unique identifiers (GUIDs) or object IDs of models. Exports the context that each model owns: entities scoped to that model alone, or to several models that are all selected.
+| GUID or object ID of each model to export. Exports the context that each model owns, which is the entities scoped to that model alone, or to several models that you all select.
 | `analyst_identifiers` +
 __Array of strings__
-| IDs of Spotter analysts. Exports every entity that names only selected analysts, including entities that also name models.
+| IDs of the Spotter analysts. Exports every entity that names only the selected analysts, including entities that also name models.
 | `include_analyst_models` +
 __Boolean__
 | When `true`, also selects every model that the selected analysts use.
 | `include_org_level_context` +
 __Boolean__
-| When `true`, also selects the Org-level context, which names no model and no analyst and applies to every question in the Org.
+| When `true`, also selects the Org-level context. Org-level context names no model and no analyst, and applies to every question in the Org.
 | `export_all_org_context` +
 __Boolean__
 | When `true`, selects everything in the Org. Use it on its own, without the other parameters.
 |===
 
-The export always includes every kind of context entity. You cannot filter by type. The export never includes personal context that a user saved for themselves.
+The export includes all types of context entities. You cannot filter by type. The export does not include personal context that users saved for themselves.
 
 === Example request
 
@@ -91,19 +91,19 @@ curl -X POST \
 The API returns the following fields:
 
 `content`::
-The YAML file. Pass it to the import API as is or after editing.
+The YAML file. You can pass it to the import API as is or after editing.
 
 `summary`::
-What the file holds for each owner, with its `scope` and `exported_count`. The `scope` has a `type` (`DATA_MODEL`, `ANALYST`, or `ORG`) and the `identifiers` of the models or analysts. The `identifiers` are empty for `ORG`. Every selected model and analyst has an entry, even with a count of 0, and so does the Org when Org-level context is selected. With `export_all_org_context`, only the owners that have context have an entry.
+The context in the file, listed by owner. Each entry has a `scope` and an `exported_count`. The `scope` has a `type` (`DATA_MODEL`, `ANALYST`, or `ORG`) and the `identifiers` of the models or analysts. For `ORG`, the `identifiers` are empty. Every selected model and analyst has an entry, even if its count is 0. The Org has an entry when you select Org-level context. With `export_all_org_context`, only owners that have context have an entry.
 
 `additional_model_identifiers` and `additional_analyst_identifiers`::
-Context that a selected model or analyst shares with models or analysts outside the selection is left out of the file, because importing this selection would not replace it. These lists name those other models and analysts. Add them to the selection and export again to include that context. The lists are empty when nothing was left out.
+The export leaves out context that a selected model or analyst shares with models or analysts outside your selection, because importing the file would not replace that context. These lists name the other models and analysts. To include the context, add them to your selection and export again. The lists are empty when the export leaves nothing out.
 
 For example:
 
-* A metric scoped to models M1 and M2 belongs to both. Selecting only M1 leaves the metric out and lists M2 in `additional_model_identifiers`.
-* An instruction scoped to analysts A and B belongs to both. Selecting only A leaves the instruction out and lists B in `additional_analyst_identifiers`.
-* With `include_analyst_models`, the models of analyst A are selected. A metric scoped to the model M1 of A and to a model M3 that A does not use is left out, and M3 is listed.
+* A metric scoped to models M1 and M2 belongs to both. If you select only M1, the export leaves out the metric and lists M2 in `additional_model_identifiers`.
+* An instruction scoped to analysts A and B belongs to both. If you select only A, the export leaves out the instruction and lists B in `additional_analyst_identifiers`.
+* If you select analyst A and set `include_analyst_models`, the export also selects the models that A uses. A metric scoped to one of those models, M1, and to a model M3 that A does not use is left out, and the export lists M3.
 
 === Example response
 
@@ -127,34 +127,34 @@ For example:
 }
 ----
 
-=== What an import of the file replaces
-The file records its selection. Importing the file replaces exactly the context that the selection covers in the target, and nothing else:
+=== How the selection affects an import
+The file records its selection. When you import the file, ThoughtSpot replaces exactly the context that the selection covers in the target, and nothing else:
 
 * With `include_analyst_models`, the file lists the models that the analysts use in the source. The import replaces the context of those models, even if the analysts use other models in the target.
-* With `export_all_org_context`, the import replaces all of the context of the target Org, including context on models and analysts that exist only in the target.
+* With `export_all_org_context`, the import replaces all context in the target Org, including context on models and analysts that exist only in the target.
 
-The import keeps the context of other analysts on a selected model. The own context of a model also applies inside every analyst that uses the model, so replacing it changes the answers of those analysts too. The dry run of the import lists them.
+The import keeps the context that other analysts have on a selected model. The context that a model owns also applies inside every analyst that uses the model, so replacing it changes the answers of those analysts too. The dry run lists these analysts.
 
 === Export limits
-An export fails instead of truncating when the selection is over the limits: 10,000 entities or a 10 MiB file. Export a smaller selection instead.
+If the selection exceeds 10,000 entities or the file exceeds 10 MiB, the export fails instead of truncating the file. Select fewer models or analysts, and export again.
 
 === Export error responses
 [cols="1,5", options="header"]
 |===
 | Code | Description
-| `400` | Bad request. Nothing is selected, `export_all_org_context` is combined with other parameters, a model or analyst is unknown, the selection covers no context, the Org does not use the context layer, or the selection is over the export limits.
+| `400` | Bad request. The request selects nothing, combines `export_all_org_context` with other parameters, names an unknown model or analyst, selects no context, or exceeds the export limits. This error also occurs when the Org does not use the context layer.
 | `401` | Unauthorized. The authentication token is missing, expired, or invalid.
-| `403` | Forbidden. You do not have Spotter access, or you do not have the right to write a selected model, analyst, Org-level context, or the whole Org.
+| `403` | Forbidden. You do not have Spotter access, or you do not have permission to modify a selected model, analyst, Org-level context, or the whole Org.
 | `500` | Unexpected error. Include the `incident_id_guid` from the error response when you contact support.
 |===
 
 [#import-context]
 == Importing Spotter context
-The `/api/rest/2.0/ai/context/import` API endpoint imports a YAML file of Spotter context, usually one that the export API produced, and replaces the context that the file's selection covers in this environment.
+The `/api/rest/2.0/ai/context/import` API endpoint imports a YAML file of Spotter context into the current environment. The file is usually one that the export API produced. The import replaces the context that the file's selection covers.
 
 [IMPORTANT]
 ====
-An import is a full replace. ThoughtSpot inserts the entities of the file with new IDs, and then deletes the rest of the context that the selection covers. Always run the import with `dry_run` set to `true` first. The dry run validates the whole file and shows what the import would delete and insert, without writing anything. Never run with `dry_run` set to `false` without checking a dry run first.
+An import fully replaces the existing context. ThoughtSpot inserts the entities in the file with new IDs, and then deletes the rest of the context that the selection covers. Before you set `dry_run` to `false`, run the import with `dry_run` set to `true` and review the result. A dry run validates the whole file and shows what the import would delete and insert, without writing anything.
 ====
 
 === Request parameters
@@ -163,13 +163,13 @@ An import is a full replace. ThoughtSpot inserts the entities of the file with n
 | Parameter | Description
 | `content` +
 __String__
-| Required. The YAML file, typically the `content` returned by the export API, as is or edited. The file names its own selection, so no other identifiers are needed. The file can be up to 10 MiB.
+| Required. The YAML file, typically the `content` that the export API returns, either as is or edited. The file names its own selection, so you do not need to provide other identifiers. The maximum file size is 10 MiB.
 | `dry_run` +
 __Boolean__
 | Required, with no default. Set it to `true` to validate the file and preview the changes. Set it to `false` to apply them.
 |===
 
-Nothing outside the selection changes, except that an entity outside it can gain a relationship that the file lists.
+The import changes nothing outside the selection, except that an entity outside the selection can gain a relationship that the file lists.
 
 === Example request
 
@@ -190,24 +190,28 @@ curl -X POST \
 The API returns the following fields:
 
 `status`::
-`SUCCESS` (in a dry run, the preview is complete), `VALIDATION_FAILED` (the file has problems, listed in `validation_failures`, and ThoughtSpot wrote nothing), or `FAILED` (a valid file caused a server error, see `diagnostics`).
+The result of the import:
++
+* `SUCCESS`: The import succeeded. In a dry run, the preview is complete.
+* `VALIDATION_FAILED`: The file has problems, which `validation_failures` lists. ThoughtSpot writes nothing.
+* `FAILED`: A valid file caused a server error. For more information, see `diagnostics`.
 
 `summary`::
-For each owner, the entities before the import (`existing_record_count`), deleted (`deleted_record_count`), and inserted (`inserted_record_count`). In a dry run, these are previews. The `scope` of each entry has a `type` (`DATA_MODEL`, `ANALYST`, or `ORG`) and the `identifiers` of the models or analysts, empty for `ORG`. Every selected model and analyst has an entry, and so does the Org when the file selects Org-level context. When the file selects the whole Org, only the owners with context in this environment or in the file have an entry.
+For each owner, the number of entities that existed before the import (`existing_record_count`), and the number that the import deleted (`deleted_record_count`) and inserted (`inserted_record_count`). In a dry run, the counts are previews. The `scope` of each entry has a `type` (`DATA_MODEL`, `ANALYST`, or `ORG`) and the `identifiers` of the models or analysts. For `ORG`, the `identifiers` are empty. Every selected model and analyst has an entry. The Org has an entry when the file selects Org-level context. When the file selects the whole Org, only owners that have context in this environment or in the file have an entry.
 
 `validation_failures`::
-Every problem in the file, each with its `line_number`, `entity_key`, `field_name`, `reason`, and `message`, so you can fix the file in one pass.
+Every problem in the file. Each entry has a `line_number`, `entity_key`, `field_name`, `reason`, and `message`, so you can fix the file in one pass.
 
 `diagnostics`::
 Warnings and failure causes, grouped by `sub_status` (`WARNING`, `FAILURE`, or `ROLLED_BACK`). Warnings include the following:
 +
-* A selected model or analyst is left with no context.
-* The context of an analyst is deleted on a model that the file does not name.
-* Analysts outside the selection get different answers through the context of a replaced model.
-* Entities outside the import have references or relationships into the replaced context that break, because the entities they point at get new IDs.
+* A selected model or analyst has no context after the import.
+* The import deletes the context of an analyst on a model that the file does not name.
+* Analysts outside the selection give different answers because the context of a replaced model changes.
+* References or relationships from entities outside the import to the replaced context break, because the entities that they point to get new IDs.
 
 `operation_id`::
-Include it when you contact support.
+Include this ID when you contact support.
 
 === Example response
 
@@ -235,17 +239,17 @@ Include it when you contact support.
 ----
 
 === What an import replaces
-Only the selection of the file decides what is replaced. The entities in the file neither widen nor narrow it. Each entity belongs to exactly one owner, decided by the names in its scope:
+Only the selection in the file determines what the import replaces. The entities in the file do not widen or narrow the selection. Each entity belongs to exactly one owner, which depends on the models and analysts that the `scope` of the entity names:
 
-* An entity that names analysts belongs to those analysts.
-* Otherwise, an entity that names models belongs to those models.
-* Otherwise, it is Org-level context.
+. An entity that names analysts belongs to those analysts.
+. Otherwise, an entity that names models belongs to those models.
+. Otherwise, the entity is Org-level context.
 
-An entity is replaced when the selection includes every part of its owner. For example, a file that selects analyst A and model M1 replaces the own context of M1 and all of the context of A, including the context of A on models that the file never names. It keeps the context of analyst B on M1, and entities that also name an unselected model or analyst.
+The import replaces an entity when the selection includes every part of the entity's owner. For example, a file that selects analyst A and model M1 replaces the context that M1 owns and all of the context of A, including the context of A on models that the file does not name. The import keeps the context of analyst B on M1, and entities that also name an unselected model or analyst.
 
 [#context-file-format]
 === File format
-The file is YAML with its `selection`, the `models` and `analysts` that it refers to by alias, and its `entities`:
+The file is YAML with a `selection`, the `models` and `analysts` that the file refers to by alias, and its `entities`. For example:
 
 [source,yaml]
 ----
@@ -269,32 +273,32 @@ entities:
 
 The identifiers in the file are for reference only. ThoughtSpot does not store them as written:
 
-* Entity `id` values are keys within the file, which references and relationships use to point at each other. The target gives every entity a new ID.
-* The aliases, such as `gtm` and `sales`, only link the scopes of the entities to the `models` and `analysts` entries.
-* ThoughtSpot uses the `guid`, `obj_id`, `id`, and `name` values under `models` and `analysts` only to find each model and analyst in the target. It finds models by `obj_id`, then by GUID, and analysts by ID, then by name. Stored context points at the own objects of the target.
+* Entity `id` values are keys within the file. References and relationships use them to point at each other. The target environment gives every entity a new ID.
+* The aliases, such as `gtm` and `sales`, only link the scope of each entity to the `models` and `analysts` entries.
+* ThoughtSpot uses the `guid`, `obj_id`, `id`, and `name` values under `models` and `analysts` only to find each model and analyst in the target. It finds models by `obj_id` first and then by GUID, and analysts by ID first and then by name. The stored context points to the models and analysts of the target.
 
 === Validations
-ThoughtSpot validates the whole file before it writes anything, in a dry run and in a real import. If anything fails, ThoughtSpot writes nothing and returns every failure together. Each failure has one of the following reasons:
+ThoughtSpot validates the whole file before it writes anything. This applies to a dry run and to a real import. If validation fails, ThoughtSpot writes nothing and returns all failures together. Each failure has one of the following reasons:
 
 [cols="2,5", options="header"]
 |===
 | Reason | Meaning
-| `SCHEMA` | The YAML is invalid, or has an unknown field or a bad value.
-| `VALIDATION` | A required field is missing, a key is duplicated, the file has no entities, or a limit is passed.
-| `CHAR_LIMIT` | A field is longer than its limit.
-| `CHAR_BUDGET` | The non-semantic instructions or the guardrails of a scope together exceed their character budget.
-| `SCOPE` | An entity is outside the selection of the file, is personal context, or names a model that is not one of the models of its analyst.
-| `UNRESOLVED_SOURCE` | A model or analyst is not found in this environment.
-| `UNRESOLVED_COLUMN` | A column is not found by name in its model.
+| `SCHEMA` | The YAML is invalid, or the file has an unknown field or an invalid value.
+| `VALIDATION` | A required field is missing, a key is duplicated, the file has no entities, or the file exceeds a limit.
+| `CHAR_LIMIT` | A field exceeds its character limit.
+| `CHAR_BUDGET` | The combined length of the non-semantic instructions of a scope, or of its guardrails, exceeds the character budget.
+| `SCOPE` | An entity is outside the selection in the file, is personal context, or names a model that its analyst does not use.
+| `UNRESOLVED_SOURCE` | ThoughtSpot cannot find a model or analyst in this environment.
+| `UNRESOLVED_COLUMN` | ThoughtSpot cannot find a column by name in its model.
 | `UNRESOLVED_REFERENCE` | A reference or relationship names an entity key that is not in the file.
-| `INVALID_RELATIONSHIP` | A relationship is not allowed between those kinds of entity, forms a loop, or is part of a chain deeper than 10.
-| `ACCESS_DENIED` | You cannot write a scope that the file involves.
+| `INVALID_RELATIONSHIP` | A relationship is not allowed between those types of entities, forms a loop, or is part of a chain that is more than 10 levels deep.
+| `ACCESS_DENIED` | You do not have permission to modify a model, analyst, or Org that the file covers.
 |===
 
 === Import limits
 [cols="3,2,3", options="header"]
 |===
-| Limit | Value | A file over the limit fails with
+| Limit | Value | Failure when exceeded
 | File size | 10 MiB | A `400` error, before ThoughtSpot validates the file
 | Entities per file | 10,000 | `VALIDATION`
 | Title of an entity | 120 characters | `CHAR_LIMIT`
@@ -304,15 +308,15 @@ ThoughtSpot validates the whole file before it writes anything, in a dry run and
 | Depth of a chain of relationships | 10 | `INVALID_RELATIONSHIP`
 |===
 
-A `DATA_GUIDE` entity must also name at least one model and no analyst. Otherwise it fails with `SCOPE`.
+A `DATA_GUIDE` entity must also name at least one model and no analyst. Otherwise, it fails with `SCOPE`.
 
 === Import error responses
-Problems in the file are not errors. The call returns `200` with the `VALIDATION_FAILED` status, and the details are in `validation_failures`.
+Problems in the file do not cause HTTP errors. The API returns `200` with the `VALIDATION_FAILED` status, and `validation_failures` has the details.
 
 [cols="1,5", options="header"]
 |===
 | Code | Description
-| `400` | Bad request. `dry_run` is missing, the file is over 10 MiB, or the Org does not use the context layer.
+| `400` | Bad request. `dry_run` is missing, the file is larger than 10 MiB, or the Org does not use the context layer.
 | `401` | Unauthorized. The authentication token is missing, expired, or invalid.
 | `403` | Forbidden. You do not have Spotter access.
 | `500` | Unexpected error. Include the `incident_id_guid` from the error response when you contact support.
@@ -322,3 +326,5 @@ Problems in the file are not errors. The call returns `200` with the `VALIDATION
 
 * xref:spotter-ai-memory-api.adoc[Spotter memory migration API]
 * xref:rest-api-v2-reference.adoc[REST API v2.0 reference]
+* +++<a href="{{navprefix}}/restV2-playground?apiResourceId=http%2Fapi-endpoints%2Fai%2Fexport-context">REST API Playground - Export context endpoint</a>+++
+* +++<a href="{{navprefix}}/restV2-playground?apiResourceId=http%2Fapi-endpoints%2Fai%2Fimport-context">REST API Playground - Import context endpoint</a>+++
