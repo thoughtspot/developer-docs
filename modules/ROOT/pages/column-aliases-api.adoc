@@ -1,0 +1,216 @@
+= Column alias APIs
+:toc: true
+:toclevels: 2
+
+:page-title: Column alias APIs
+:page-pageid: column-aliases-api
+:page-description: Use the column alias REST API v2 endpoints to import, export, and delete the column aliases of a model.
+:keywords: column aliases, alias, import column aliases, export column aliases, delete column aliases, model, REST API
+
+// SOURCE: import-column-aliases.md, export-column-aliases.md, delete-column-aliases.md (REST API reference)
+Column aliases set the column name and description that users see, per locale and optionally per Org and group, without changing the model. ThoughtSpot provides REST API v2 endpoints to import, export, and delete the column aliases of a model.
+
+These APIs are available from ThoughtSpot Cloud 27.1.0.cl onwards.
+
+You can use the column alias APIs to:
+
+* Load the column aliases of many columns and locales from a CSV file
+* Export the column aliases of a model to review or edit them
+* Add, update, or delete only some column aliases of a model
+* Delete all column aliases of one or more models
+
+[NOTE]
+====
+You can also export the column aliases of a model as part of its TML. For more information, see xref:tml-export.adoc[Export TML].
+====
+
+== Required permissions
+To use the column alias APIs, you need edit access to the model and one of the following privileges:
+
+* `DATAMANAGEMENT` (**Can manage data**)
+* **Can manage data models**
+* `ADMINISTRATION` (**Can administer ThoughtSpot**)
+
+== Column alias workflow
+To manage the column aliases of a model, use the following workflow:
+
+. <<export-column-aliases, Export the column aliases>> +
+Call `POST /api/rest/2.0/metadata/column-aliases/export` to get the current column aliases of the model as a CSV file.
+. Edit the CSV file. +
+Add, change, or remove rows.
+. <<import-column-aliases, Import the column aliases>> +
+Call `POST /api/rest/2.0/metadata/column-aliases/import` with the `ALL_OR_NONE` or `DELTA` import policy.
+. <<delete-column-aliases, Delete column aliases>> (optional) +
+Call `POST /api/rest/2.0/metadata/column-aliases/delete` to clear all column aliases of a model, for example before you import a new set.
+
+[#import-column-aliases]
+== Import column aliases
+The `/api/rest/2.0/metadata/column-aliases/import` API endpoint imports column aliases for a model from a CSV file. Send the request as `multipart/form-data`, with the CSV file in the `column_aliases_file` parameter.
+
+=== Request parameters
+[cols="2,4", options="header"]
+|===
+| Parameter | Description
+| `model_identifier` +
+__String__
+| Required. GUID, name, or custom object ID of the model whose column aliases you import. ThoughtSpot matches names and IDs exactly, and the match is case-sensitive.
+| `column_aliases_file` +
+__File__
+| Required. CSV file with one column alias per row. For the columns of the file, see <<csv-file-format, CSV file format>>. Files of up to 25 MB are supported.
+| `separator` +
+__String__
+| Optional. Character that separates the columns in the CSV file. The default is a comma (`,`).
+| `import_policy` +
+__String__
+| Optional. How ThoughtSpot applies the file to the existing column aliases of the model. The default is `ALL_OR_NONE`. For more information, see <<import-policies, Import policies>>.
+|===
+
+[#csv-file-format]
+=== CSV file format
+The CSV file must have a header row. Use the following columns:
+
+[cols="2,4", options="header"]
+|===
+| Column | Description
+| `column` | Required. Name of the column in the model.
+| `locale` | Required. Locale of the alias, for example `fr-FR`. Use `TS_WILDCARD_ALL` to apply the alias to every locale.
+| `alias` | Required. The alias of the column. The value of a row can be empty. With the `DELTA` policy, you can leave out the whole column.
+| `description` | Required. The description of the column. The value of a row can be empty. With the `DELTA` policy, you can leave out the whole column.
+| `org_name` | Targets the alias at an Org. Use `TS_WILDCARD_ALL` to apply the alias to every Org. Required when Org and group targeting is enabled on your instance. Otherwise optional.
+| `group_name` | Targets the alias at a group. Use `TS_WILDCARD_ALL` to apply the alias to every group. Required when Org and group targeting is enabled on your instance. Otherwise optional.
+| `operation` | Optional. Used only with the `DELTA` policy. Set it to `UPSERT` or `DELETE`. For more information, see <<import-policies, Import policies>>.
+|===
+
+ThoughtSpot identifies each column alias by its `column`, `locale`, `org_name`, and `group_name` values.
+
+// TODO: verify with engineering: how Org and group targeting and the DELTA policy are enabled. If a backend setting is required, use "To enable this feature, contact ThoughtSpot Support."
+
+[#import-policies]
+=== Import policies
+`ALL_OR_NONE` (default)::
+Replaces all column aliases of the model with the contents of the file. ThoughtSpot deletes the column aliases that are not in the file.
+
+`DELTA`::
+Applies only the rows in the file and leaves every other column alias unchanged.
++
+* A row with `UPSERT` or a blank `operation` adds the column alias or updates the existing one.
+* A row with `DELETE` deletes the column alias. The `alias` and `description` values of the row can be empty. Deleting a column alias that does not exist is not an error.
+
+The `DELTA` policy is available only when it is enabled on your instance. Otherwise the request returns a `400` error.
+
+With either policy, ThoughtSpot validates the whole file before it writes anything. If any row is invalid, ThoughtSpot does not change any column alias, and the error lists the invalid rows.
+
+=== File size and request headers
+* Requests must include a `Content-Length` header. A request without it is rejected with a `411` error.
+* Files of up to 25 MB are supported. A larger request is rejected with a `413` error.
+* To import more column aliases, split them into several files and import them one after another with `import_policy` set to `DELTA`.
+
+=== Errors and retries
+* `409`: Another `DELTA` import is running on the same model. Retry after it finishes.
+* `500` during a `DELTA` import: Some rows may already be applied. Importing the same file again is safe and completes the import.
+
+[NOTE]
+====
+With the `DELTA` policy, two columns can have the same alias in the same locale, Org, and group. Keeping aliases unique is your responsibility.
+====
+
+=== Example request
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/metadata/column-aliases/import' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  -F 'model_identifier={MODEL_GUID}' \
+  -F 'column_aliases_file=@column-aliases.csv' \
+  -F 'import_policy=ALL_OR_NONE'
+----
+
+The following example of a CSV file sets a French alias and description for a column:
+
+[source,csv]
+----
+column,locale,alias,description
+Revenue,fr-FR,Chiffre d'affaires,Revenu total
+----
+
+A successful request returns HTTP `204 No Content`.
+
+[#export-column-aliases]
+== Export column aliases
+The `/api/rest/2.0/metadata/column-aliases/export` API endpoint exports the column aliases of a model as a CSV file. Use it to check the result of an import, or as the starting point for a file to import with the `DELTA` policy.
+
+=== Request parameters
+[cols="2,4", options="header"]
+|===
+| Parameter | Description
+| `model_identifier` +
+__String__
+| Required. GUID, name, or custom object ID of the model. If the model name contains a slash (`/`), use the GUID or the custom object ID.
+|===
+
+=== Response
+A successful request returns HTTP `200 OK` with a CSV file in the format that the import accepts.
+
+* The file has the columns `column`, `locale`, `alias`, and `description`.
+* When Org-level and group-level column aliases are enabled on your instance, the file also has the `org_name` and `group_name` columns.
+* The file has no `operation` column. Importing the file unchanged with the `ALL_OR_NONE` policy restores the column aliases of the model to the exported state.
+* Importing the file with the `DELTA` policy does not delete column aliases that were added after the export.
+
+=== Example request
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/metadata/column-aliases/export' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "model_identifier": "{MODEL_GUID}"
+}' \
+  -o column-aliases.csv
+----
+
+[#delete-column-aliases]
+== Delete column aliases
+The `/api/rest/2.0/metadata/column-aliases/delete` API endpoint deletes all column aliases of one or more models. Use it to clear the column aliases of a model before you import a new set, or to remove them altogether.
+
+[WARNING]
+====
+This operation deletes *all* column aliases of the specified models, for every locale, Org, and group, not only those of your current Org. The operation cannot be undone. To keep a copy, export the column aliases first.
+====
+
+=== Request parameters
+[cols="2,4", options="header"]
+|===
+| Parameter | Description
+| `model_identifiers` +
+__Array of strings__
+| Required. Identifiers of the models whose column aliases you delete.
+|===
+
+ThoughtSpot checks all models first. If a model is not found (`400`) or you do not have edit access to it (`403`), the request fails and ThoughtSpot deletes no column aliases.
+
+To delete only some column aliases, import a file with the `DELTA` policy and set `operation` to `DELETE` on the rows to delete.
+
+=== Example request
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/metadata/column-aliases/delete' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "model_identifiers": [
+    "{MODEL_GUID}"
+  ]
+}'
+----
+
+A successful request returns HTTP `204 No Content`.
+
+== Additional resources
+
+* xref:rest-api-v2-reference.adoc[REST API v2.0 reference]
+* xref:tml-export.adoc[Export TML]

@@ -26,6 +26,79 @@ The following endpoints are [.version-badge.deprecated]#Deprecated#. They contin
 * `POST /api/rest/2.0/ai/relevant-questions/`
 
 For the replacement for each endpoint, see xref:deprecated-features.adoc#spotterApiEndpoints[Spotter REST API endpoints deprecation].
+
+=== Manual translation template export API
+// SOURCE: SCAL-344635; export-manual-translation-template.md (REST API reference)
+The `POST /api/rest/2.0/localizations/manual-translation/template/export` endpoint exports a CSV template of the translatable strings of one or more Liveboards. Translate the strings in the template, and then upload the file with `POST /api/rest/2.0/localizations/manual-translation/import`.
+
+* Specify 1 to 50 Liveboards in the `liveboard_identifiers` property, by GUID or name.
+* The `X-ThoughtSpot-Excluded-Content-Count` response header returns the number of strings that the import does not accept and that the template leaves out.
+* The endpoint requires the `ADMINISTRATION`, `ORG_ADMINISTRATION`, or `APPLICATION_ADMINISTRATION` privilege.
+
+For more information, see xref:manual-translation.adoc#export-translation-template[Export a translation template].
+
+=== Build metadata index API
+// SOURCE: SCAL-327145; build-metadata-index.md (REST API reference)
+The `POST /api/rest/2.0/metadata/{logical_table_identifier}/build-index` endpoint triggers a rebuild of the search index of a logical table, such as a table or view. Use it after you load new data into a table, so that the new column values become searchable without waiting for the next scheduled indexing run.
+
+* `logical_table_identifier` accepts the GUID, name, or custom object ID of the logical table.
+* The request is non-blocking. A `204` response means that ThoughtSpot queued the reindex request, not that indexing has finished.
+* The endpoint reindexes a table that has been indexed at least once. A table that has not been indexed yet is picked up by the next scheduled indexing run.
+* The endpoint requires edit access to the logical table, or the `ADMINISTRATION` or `ORG_ADMINISTRATION` privilege. Reindexing a table in another Org requires cluster administrator privileges.
+// TODO: verify with engineering: the optional org_identifier request property (listed in SCAL-327145 but not in the attached reference)
+
+For more information, see xref:metadata-index-apis.adoc#build-index[Rebuild the search index of a table].
+
+=== Metadata search readiness API
+// SOURCE: SCAL-327145; fetch-metadata-search-readiness.md (REST API reference)
+The `GET /api/rest/2.0/metadata/{guid}/search-readiness` endpoint checks whether the latest version of a metadata object is available in Search. After you create or update a Table, Model, user, or group, Search indexes the change asynchronously, so the object may not appear in search results right away. Poll this endpoint until the object is ready, for example before you run a search query on a Model that you imported with TML.
+
+* The `guid` path parameter takes the GUID of the object. ThoughtSpot detects the object type automatically. The supported types are Tables and Models (`LOGICAL_TABLE`), users (`USER`), and user groups (`USER_GROUP`).
+* The `state` property in the response is one of the following:
+** `OBJECT_READY`: The latest version of the object is available in Search.
+** `OBJECT_NOT_READY`: The object exists, but Search has not indexed its latest version yet. Retry after a short interval.
+** `TYPE_NOT_SUPPORTED`: The object exists, but ThoughtSpot cannot check its type.
+** `OBJECT_NOT_VALID`: The `guid` value is not a valid GUID, or no object with that GUID exists.
+* The response also returns `object_version`, the metadata version at which the object was last written, and `indexed_version`, the latest metadata version that Search has indexed. The object is ready when `indexed_version` is greater than or equal to `object_version`.
+* The endpoint requires the `ADMINISTRATION` (*Can administer ThoughtSpot*) privilege.
+
+For more information, see xref:metadata-index-apis.adoc#search-readiness[Check search readiness].
+
+=== Column alias APIs
+// SOURCE: import-column-aliases.md, export-column-aliases.md, delete-column-aliases.md (REST API reference)
+ThoughtSpot introduces the following REST API v2.0 endpoints to manage the column aliases of a model. Column aliases set the column name and description that users see, per locale and optionally per Org and group, without changing the model.
+
+* `POST /api/rest/2.0/metadata/column-aliases/import` +
+Imports column aliases from a CSV file sent as `multipart/form-data`. The `import_policy` parameter accepts `ALL_OR_NONE` (default), which replaces all column aliases of the model with the contents of the file, or `DELTA`, which applies only the rows in the file. With `DELTA`, the optional `operation` column accepts `UPSERT` or `DELETE`. The file size limit is 25 MB.
+* `POST /api/rest/2.0/metadata/column-aliases/export` +
+Exports the column aliases of a model as a CSV file in the format that the import accepts.
+* `POST /api/rest/2.0/metadata/column-aliases/delete` +
+Deletes all column aliases of the specified models for every locale, Org, and group. This operation cannot be undone. To keep a copy, export the column aliases first.
+
+The import and export endpoints require edit access to the model and the `DATAMANAGEMENT` (*Can manage data*), *Can manage data models*, or `ADMINISTRATION` (*Can administer ThoughtSpot*) privilege.
+
+The `DELTA` import policy and the Org-level and group-level targeting (`org_name` and `group_name` columns) are available only when they are enabled on your instance.
+// TODO: verify with engineering: how DELTA and Org/group targeting are enabled (Admin setting or ThoughtSpot Support) before choosing the customer-facing wording
+
+For more information, see xref:column-aliases-api.adoc[Column alias APIs].
+
+=== Spotter ontology export and import APIs
+// SOURCE: SCAL-348142; exportOntology.md, importOntology.md (REST API reference)
+ThoughtSpot introduces two REST API v2.0 endpoints to move the Spotter ontology between environments, for example from development to production. The ontology is the knowledge that Spotter uses to answer questions: metrics, business definitions, answer plans, instructions, guardrails, and data guides.
+
+* `POST /api/rest/2.0/ai/ontology/export` +
+Exports the ontology of the models, Spotter analysts, and Org-level ontology that you select, or of the whole Org, as a single YAML file. 
+* `POST /api/rest/2.0/ai/ontology/import` +
+Imports a YAML file, usually one that the export endpoint produced, and replaces the part of the ontology that the file's selection covers. 
+
+These endpoints are for Orgs that use the ontology layer. Orgs that store Spotter memory use the xref:spotter-ai-memory-api.adoc[Spotter memory migration API], whose endpoints are deprecated in ThoughtSpot Cloud 27.1.0.cl. For more information, see xref:spotter-ontology-migration-api.adoc[Spotter ontology migration API].
+
+=== Fetch SQL query API
+// SOURCE: fetch-sql-query.md (REST API reference)
+The `POST /api/rest/2.0/metadata/sql/fetch` endpoint returns the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer sent as Answer TML, or a search query on a data source (`LOGICAL_TABLE` with `query_string`). ThoughtSpot does not run the query. The top-level `runtime_filter`, `runtime_sort`, and `runtime_param_override` properties apply to saved Answers, Liveboards, and `LOGICAL_TABLE`, but not to `tml`.
+// TODO: verify with engineering: whether the metadata/answer/sql and metadata/liveboard/sql endpoints are superseded by this endpoint
+
+For more information, see xref:fetch-sql-query.adoc[Fetch SQL queries].
 ////
 
 == Version 26.12.0.cl, December 2026
