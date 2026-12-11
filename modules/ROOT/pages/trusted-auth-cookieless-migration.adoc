@@ -62,7 +62,14 @@ For more information, see xref:trusted-auth-secret-key.adoc#trusted-auth-enable[
 == Step 2: Request tokens from the REST API v2 endpoint
 Cookieless authentication works only with tokens obtained from the REST API v2 endpoints. Tokens obtained from the REST API v1 `/tspublic/v1/session/login/token` endpoint work only with cookie-based authentication.
 
-If your token request service calls the REST API v1 endpoint, update it to call the `xref:authentication.adoc#trusted-auth-v2[POST /api/rest/2.0/auth/token/full]` endpoint. In the request body, include the following parameters:
+If your token request service calls the REST API v1 endpoint, update it to call one of the following REST API v2 endpoints. Both endpoints return tokens that work with cookieless authentication.
+
+* `xref:authentication.adoc#trusted-auth-v2[POST /api/rest/2.0/auth/token/full]` +
+Returns a full access token for the user. Use this endpoint if you don't need to pass security attributes in the token.
+* `xref:authentication.adoc#_generate_a_custom_token_for_abac_implementation[POST /api/rest/2.0/auth/token/custom]` +
+Returns a token with security attributes, such as variable values for row-level security (RLS) rules, encoded in it. If your implementation passes RLS attributes in the token for Attribute-Based Access Control (ABAC), use this endpoint instead of `/api/rest/2.0/auth/token/full`. For more information, see xref:abac_rls-variables.adoc[ABAC via RLS with variables].
+
+The following example uses the `/api/rest/2.0/auth/token/full` endpoint. In the request body, include the following parameters:
 
 * `username`: The username of the ThoughtSpot user for whom the token is requested.
 * `secret_key`: The secret key copied in <<step1,Step 1>>.
@@ -176,6 +183,26 @@ To verify the migration:
 . Verify that the embedded content loads without a ThoughtSpot login prompt.
 . In the browser developer tools, verify that requests to your ThoughtSpot instance include an `Authorization: Bearer` header.
 . Keep the page open beyond the token validity time and verify that the embedded content continues to work.
+
+=== Handle token refresh failures
+With `autoLogin: true`, the SDK requests a new token before the current token expires. If the token refresh fails, for example, because the token request service is unavailable or the user's session in your application has ended, the SDK emits the `EmbedEvent.AuthExpire` event. Listen to this event in your embedding application to handle the failure, for example, by showing a message to the user or redirecting the user to your application's login page.
+
+[source,JavaScript]
+----
+const embed = new LiveboardEmbed('#embed', {
+    liveboardId: '<Liveboard-GUID>',
+});
+
+embed
+    .on(EmbedEvent.AuthExpire, () => {
+        // Token refresh failed. Handle the failure in your application,
+        // for example, by prompting the user to log in again.
+        showSessionExpiredMessage();
+    })
+    .render();
+----
+
+For more information, see xref:event-embedEvents.adoc[Using embed events] and xref:embed-event-error-best-practices.adoc[Handling embed errors].
 
 If you encounter issues, see xref:trusted-auth-troubleshoot.adoc[Troubleshoot trusted authentication].
 
