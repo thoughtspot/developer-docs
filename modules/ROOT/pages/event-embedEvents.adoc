@@ -435,6 +435,70 @@ The `payload.data` object is of type `SharePersonalizedViewPayload`. All propert
 | GUIDs of the users and groups whose access this share removed.
 |===
 
+[#data-app-embed-events]
+=== Embed events for Apps
+
+The following `EmbedEvent` members are emitted by `DataAppEmbed`. They are available from ThoughtSpot Cloud 26.12.0.cl and Visual Embed SDK 1.55.1. For information about embedding an App, see xref:embed-data-app.adoc[Embed a ThoughtSpot App].
+
+[cols="2,3,4", options="header"]
+|===
+|Event |Payload (`payload.data`) |Description
+
+|`EmbedEvent.DataAppRendered`
+|`{ dataAppId }`
+|Emitted when the frame of the App is rendered. Use it to hide your own loading indicator. It does not wait for the tiles or their data to load.
+
+|`EmbedEvent.DataAppReady`
+|`{ dataAppId }`
+|Emitted when the App is open: the frame is drawn and the App session on ThoughtSpot has started. Send host events that change the App only after this event. It is emitted again for every new session of the App, for example after a reload or a retry. It does not wait for the tiles or their data to load.
+
+|`EmbedEvent.DataAppRuntimeFiltersChanged`
+|`{ dataAppId, runtimeFilters }`
+|Emitted when the App takes `HostEvent.UpdateRuntimeFilters`. `runtimeFilters` lists every runtime filter now in force, not only the filters that you just sent. Each filter has `columnName`, `operator` (in upper case, such as `EQ` or `IN`), and `values` (as strings). The event is emitted for every update that the App takes, even if nothing changed. The filters that the App opens with do not raise this event.
+
+|`EmbedEvent.DataAppRuntimeParametersChanged`
+|`{ dataAppId, runtimeParameters }`
+|Emitted when the App takes `HostEvent.UpdateParameters`. `runtimeParameters` lists every runtime parameter now in force, each as `{ name, value }` with the value as a string.
+
+|`EmbedEvent.DataAppControlsChanged`
+|`{ dataAppId, controls }`
+|Emitted when the App takes a change to its controls, either from `HostEvent.UpdateDataAppControls` or from a viewer. `controls` lists every control's value now, as `{ id, value }`.
+
+|`EmbedEvent.TileClick`
+|`{ appId, tileId }`
+|Emitted when a user clicks inside a tile of the App. The click behavior of the tile, such as a cross-filter or a drill, runs as usual.
+
+|`EmbedEvent.TileLoad`
+|`{ appId, tileId }`
+|Emitted when a tile has its data and paints it. It is sent once per tile for each load, and again when a refresh, a filter change, or an input change runs the tile again.
+
+|`EmbedEvent.TileError`
+|`{ appId, tileId, errorCode, category, message, thoughtspotSources, connectors }`
+|Emitted when the data of a tile fails to load. It is sent once per tile, so a failed step that feeds three tiles sends three events. `errorCode` is a code such as `connector.not_connected`, and `category` is the kind of error, such as `auth`, `timeout`, or `not_found`. `message` is the text that the tile shows, up to 240 characters. `thoughtspotSources` and `connectors` list the Models and Connectors, each as `{ name }`, that the failed step reads. They are empty when nothing is named.
+|===
+
+Only tiles that the App wraps in a tile component send tile events. Apps that were built before tile support send none.
+
+[source,JavaScript]
+----
+const embed = new DataAppEmbed('#tsEmbed', {
+  dataAppId: '<app-id>',
+});
+
+embed.on(EmbedEvent.DataAppReady, (payload) => {
+  console.log('App is ready', payload.data.dataAppId);
+});
+
+embed.on(EmbedEvent.TileError, (payload) => {
+  const { tileId, errorCode, connectors } = payload.data;
+  console.warn('Tile failed', tileId, errorCode, connectors);
+});
+
+embed.render();
+----
+
+In `DataAppEmbed`, `EmbedEvent.Error` is also emitted when ThoughtSpot or the App refuses a call to `HostEvent.UpdateRuntimeFilters`, `HostEvent.UpdateParameters`, or `HostEvent.UpdateDataAppControls`. The payload includes `dataAppId`, `errorType`, `code`, and `message`. `errorType` is `VALIDATION_ERROR` when ThoughtSpot refuses the call, and `API` when the App refuses it. For the `code` values, see xref:events-hostEvents.adoc#data-app-host-events[Host events for Apps].
+
 == Additional resources
 
 * See the xref:EmbedEvent.adoc[EmbedEvent] and xref:HostEvent.adoc[HostEvent] SDK documentation.

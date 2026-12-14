@@ -20,6 +20,7 @@ Host events can be categorized based on their schema and what they do:
 * Query control events that can control the search string, prompt, or query that ThoughtSpot runs, instead of relying on the user to type or edit it in the UI. For example, `HostEvent.Search`, `HostEvent.EditLastPrompt`.
 * Object creation and management events that trigger actions such as save, pin, copy, edit, present, delete, and more, either by opening a UI modal or executing directly via parameters. For example, `HostEvent.Pin`, `HostEvent.SaveAnswer`, `HostEvent.Present`.
 * Data retrieval events that return information about the current state or objects, such as a Liveboard tab, answer session. This information can be sent as the response payload to the host application to drive custom workflows. For example, `HostEvent.GetTabs`, `HostEvent.GetAnswerSession`. `HostEvent.GetIframeUrl`.
+* App events that set the controls and header of an embedded App. For example, `HostEvent.UpdateDataAppControls`, `HostEvent.UpdateDataAppName`. For more information, see xref:events-hostEvents.adoc#data-app-host-events[Host events for Apps].
 * Other utility events that trigger workflows, such as `HostEvent.EditTML`, and `HostEvent.ExportTML` in the embed view.
 
 == Configuring host events
@@ -190,7 +191,7 @@ Starting with SDK 1.53.0, the `EmbedEvent.FilterChanged` and `EmbedEvent.Paramet
 ====
 
 ==== HostEvent.UpdateRuntimeFilters
-xref:runtime-filters.adoc[Runtime filters] are applied at runtime, that is, when loading the embedded ThoughtSpot content. Runtime filters can also be updated after the load time using `HostEvent.UpdateRuntimeFilters`. You can add a UI option or button in your embedding app and assign `HostEvent.UpdateRuntimeFilters` to a button to trigger the event when that button is clicked.
+xref:runtime-filters.adoc[Runtime filters] are applied at runtime, that is, when loading the embedded ThoughtSpot content. Runtime filters can also be updated after the load time using `HostEvent.UpdateRuntimeFilters`. This host event is supported in `LiveboardEmbed`, `AppEmbed`, and `DataAppEmbed`. For the behavior in `DataAppEmbed`, see xref:events-hostEvents.adoc#data-app-host-events[Host events for Apps].You can add a UI option or button in your embedding app and assign `HostEvent.UpdateRuntimeFilters` to a button to trigger the event when that button is clicked.
 
 In this example, the host event is assigned to a button that updates runtime filters when clicked. When `HostEvent.UpdateRuntimeFilters` is triggered, the filters are updated with the attributes specified in the code.
 
@@ -535,6 +536,66 @@ liveboardEmbed.trigger(HostEvent.DeletePersonalizedView, {
 ----
 
 To listen for share actions, use `EmbedEvent.SharePersonalizedView`. For more information, see xref:event-embedEvents.adoc#pv-share-event[Personalized view sharing event].
+
+[#data-app-host-events]
+=== Host events for Apps
+
+The following `HostEvent` members work in `DataAppEmbed`. They are available from ThoughtSpot Cloud 26.12.0.cl and Visual Embed SDK 1.55.1. For information about embedding an App, see xref:embed-data-app.adoc[Embed a ThoughtSpot App].
+
+[cols="2,2,4", options="header"]
+|===
+|Host event |Payload |Description
+
+|`HostEvent.UpdateDataAppControls`
+|`{ controls: [{ id, value }] }`
+|Sets the controls of the open App, such as its filters, dates, and visible parameters. `id` is the control ID that the App declares. `value` is in the format that the App uses, for example `{ op: 'in', values: ['Austin'] }`. Controls that you do not name keep their values.
+
+|`HostEvent.UpdateDataAppName`
+|`{ name }`
+|Shows a different name in the App header. This is display only. The App is not renamed, and the saved name appears again when another App opens or the App reloads.
+
+|`HostEvent.UpdateRuntimeFilters`
+|`RuntimeFilter[]`
+|Updates the runtime filters of every ThoughtSpot data step of the open App. Filters merge by column. A filter on a new column is added, and a filter on a column that is already filtered replaces the existing filter. You cannot remove filters from an open App.
+
+|`HostEvent.UpdateParameters`
+|`RuntimeParameter[]`
+|Sets hidden parameters of the open App. Parameters merge by name. A parameter with `isVisibleToUser: true` is an App control, so set it with `HostEvent.UpdateDataAppControls`.
+|===
+
+Send these host events after the App session is open. Listen for `EmbedEvent.DataAppReady` first. The App refuses these host events until then.
+
+==== Replies and errors
+
+* `HostEvent.UpdateDataAppControls`, `HostEvent.UpdateRuntimeFilters`, and `HostEvent.UpdateParameters`: The promise returned by `trigger()` resolves with `{ success: true }` when ThoughtSpot sends the values to the App. This does not mean that the App applied the values. The App applies them afterwards and emits `EmbedEvent.DataAppControlsChanged`, `EmbedEvent.DataAppRuntimeFiltersChanged`, or `EmbedEvent.DataAppRuntimeParametersChanged`.
++
+If ThoughtSpot refuses the call, for example because the payload is not valid or no App session is open, the promise does not reject. It resolves with `{ success: false, errorType, code, message }`. The `code` is `UPDATE_DATA_APP_CONTROLS_VALIDATION`, `UPDATE_RUNTIME_FILTERS_VALIDATION`, or `UPDATE_PARAMETERS_VALIDATION`.
+* `HostEvent.UpdateDataAppName`: The promise resolves with `{ success: true }` when the name is shown. If the name is not a string, is empty, or contains only whitespace, or if no App is open, the header does not change and the promise rejects with a message. The embed also emits the refusal as `EmbedEvent.Error` with `errorType` set to `VALIDATION_ERROR` and `code` set to `HOST_EVENT_VALIDATION`.
+* When the App refuses a value, for example because a control ID is unknown, the embed emits `EmbedEvent.Error` with `errorType` set to `API`.
+
+[source,JavaScript]
+----
+const embed = new DataAppEmbed('#tsEmbed', {
+  dataAppId: '<app-id>',
+});
+embed.render();
+
+embed.on(EmbedEvent.DataAppReady, () => {
+  // Set a control of the App
+  embed
+    .trigger(HostEvent.UpdateDataAppControls, {
+      controls: [{ id: 'depot', value: { op: 'in', values: ['Austin'] } }],
+    })
+    .then((reply) => {
+      if (!reply.success) console.warn(reply.code, reply.message);
+    });
+
+  // Show another name in the App header
+  embed
+    .trigger(HostEvent.UpdateDataAppName, { name: 'Regional sales' })
+    .catch((message) => console.warn(message));
+});
+----
 
 == Related resources
 

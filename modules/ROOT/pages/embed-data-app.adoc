@@ -1,0 +1,515 @@
+= Embed a ThoughtSpot app
+:toc: true
+:toclevels: 2
+
+:page-title: Embed a ThoughtSpot App
+:page-pageid: embed-ts-data-app
+:page-description: Embed a ThoughtSpot App in your application with `DataAppEmbed`, configure its options, and control it with host events and embed events.
+:keywords: apps, DataAppEmbed, embed app, visual embed sdk, tiles, host events
+:jira-ref: SCAL-350046
+
+ThoughtSpot provides the `DataAppEmbed` package in the Visual Embed SDK to embed a published App in your embedding application. The `DataAppEmbed` option works in the same way as other embed packages such as `LiveboardEmbed`, where developers can embed a specific Liveboard. Developers can also use the `AppEmbed` package to embed the Apps page in their application.
+
+[IMPORTANT]
+====
+The Apps creation and management feature is turned off by default on ThoughtSpot instances. To enable this feature, contact ThoughtSpot Support.
+====
+
+== About Apps
+Apps are live, free-form data experiences that users build in ThoughtSpot by describing what they need in a conversation. ThoughtSpot plans the App with the user and then builds it on the Models, Connector data, and uploaded files that are available on the instance.
+
+The following table describes the distinct features of Apps:
+
+[cols="1,3", options="header"]
+|=====
+|Area |Apps
+
+|Layout
+|Free-form. An App has no tile grid. The layout is chosen to fit the use case, for example a summary brief, a set of cards, a board, or a themed report.
+
+|Creation and edits
+|Through a conversation in ThoughtSpot. Users do not place tiles or set layout by hand.
+
+|Data
+|ThoughtSpot Models, Connectors available on the instance, and uploaded files can be combined in the same App.
+
+|Actions
+|An App can write back to external sources through Connectors, for example to update a record, assign an issue, or post a message.
+
+|Data freshness
+|Every load fetches current data from each Model and Connector in the App.
+|=====
+
+Apps are first-level objects in ThoughtSpot. They appear in the library, in search, in sharing, and in object listings, in the same way as Liveboards. However, Apps do not replace Liveboards and do not include some of the Liveboard features.
+
+== Embedding a data app
+You can embed apps using one of the following options:
+
+* Embed a single app +
+Use `DataAppEmbed` to load one app by its ID. You can configure the header and actions, apply runtime filters and parameters, and control the App with host events and embed events. `DataAppEmbed` embeds only the published version of the App and does not include the changes applied to the app in draft state. For more information, see <<_embed_a_single_app,Embed a single app>>.
+* Use full application embed to embed the **Apps** page +
+Set `enableDataApps` to `true` in `AppEmbed` so that users can open and browse Apps in the embedded ThoughtSpot application. For more information, see <<_embed_the_apps_page,Embed the Apps page>>.
+
+The following table compares the two options:
+
+[cols="2,3,3", options="header"]
+|=====
+| |Embed a single app |Embed the Apps page
+
+|SDK package
+|`DataAppEmbed`
+|`AppEmbed`
+
+|Minimum required property
+|`dataAppId`
+|`enableDataApps: true`
+
+|What users see
+|One published App, filling the embed container.
+|The Apps list and App pages, within the embedded ThoughtSpot application.
+
+|App-specific events and host events
+|Supported.
+|Not supported.
+|=====
+
+== Before you begin
+To embed an app in ThoughtSpot, ensure that the following prerequisites are met:
+
+* Your ThoughtSpot instance is using ThoughtSpot Cloud 26.12.0.cl or later release version.
+* You are using Visual Embed SDK 1.55.1 or later.
+* The app creation and management feature is enabled on your instance.
+* A published app is available on your instance and the ID of the app to embed is available and your application users have permissions to view the app.
+* Your host application domain is added to xref:security-settings.adoc[ThoughtSpot CSP and CORS allowlists].
+
+[NOTE]
+====
+Several options, events, and host events on this page need a ThoughtSpot Cloud build that includes the matching application changes. On instances running older versions, the events may not be emitted.
+====
+
+== Embed a single app
+To embed one published App in your application, use the `DataAppEmbed` component. The following example shows the minimum configuration that is required to embed an App:
+
+[source,JavaScript]
+----
+import { DataAppEmbed, AuthType, init } from '@thoughtspot/visual-embed-sdk';
+// If you load the SDK from a CDN, import the objects from `https://cdn.jsdelivr.net/npm/@thoughtspot/visual-embed-sdk/dist/tsembed.es.js`.
+
+init({
+  thoughtSpotHost: '<ThoughtSpot-host>', // Replace with your ThoughtSpot instance URL
+  authType: AuthType.None,
+});
+
+const embed = new DataAppEmbed(document.getElementById('ts-embed'), {
+  dataAppId: '<app-id>', // Replace with the ID of the app
+});
+
+embed.render();
+----
+
+
+
+[cols="2,1,4", options="header"]
+|===
+|Attribute |Type |Description
+
+|`thoughtSpotHost`
+|__String__
+|Required. The URL of your ThoughtSpot instance. Set it in `init()`. For more information, see xref:getting-started.adoc#initSdk[Initialize the SDK].
+
+|`authType`
+|__AuthType__
+|Required. The authentication method. For testing, you can use `AuthType.None`, which uses the browser's existing ThoughtSpot session. For production, see xref:embed-authentication.adoc[Embed authentication].
+
+|`dataAppId`
+|__String__
+|Required. ID of the App to embed. The App opens on its published version.
+|===
+
+If `dataAppId` is missing, the App does not load, and the embed emits `EmbedEvent.Error` with the code `DATA_APP_ID_MISSING`.
+
+The App fills its container element. The `fullHeight` option is not supported.
+
+////
+For React applications, import the `DataAppEmbed` component from the React package.
+
+[source,JSX]
+----
+import { DataAppEmbed } from '@thoughtspot/visual-embed-sdk/react';
+----
+////
+
+////
+For React applications, use the `DataAppEmbed` component. The component accepts the same options as the view configuration of `DataAppEmbed`, as props.
+
+[source,JSX]
+----
+<DataAppEmbed dataAppId="<app-id>" />
+----
+
+For more information about event listeners on React components, see xref:react-components_lesson-04.adoc[Event listeners for React components].
+////
+
+////
+In TypeScript, pass the container as an `HTMLElement`. Unlike `LiveboardEmbed` and `AppEmbed`, the `DataAppEmbed` constructor does not accept a selector string such as `'#tsEmbed'` in its type definition. `document.getElementById()` returns `HTMLElement | null`, so check the element before you pass it to the constructor.
+
+[source,TypeScript]
+----
+const container = document.getElementById('ts-embed');
+
+if (container) {
+  const embed = new DataAppEmbed(container, {
+    dataAppId: '5929ab0a-9341-4962-bc09-c9ac6cc6a0d6',
+  });
+  embed.render();
+}
+----
+
+If you are sure that the element exists, you can use a type assertion instead: `document.getElementById('ts-embed') as HTMLElement`.
+////
+
+=== Customize the app interface (Optional)
+Use the following options to customize the interface of the embedded App and the way that users and your application interact with it. Set the options in the `DataAppEmbed` configuration.
+
+The examples in this section use the `Action`, `EmbedEvent`, `HostEvent`, `RuntimeFilterOp`, and `SpotterExperienceVersion` objects. Import the objects that your code uses from `@thoughtspot/visual-embed-sdk`.
+
+[cols="2,3", options="header"]
+|===
+|To |Use
+
+|Hide the App header
+|`hideDataAppHeader`
+
+|Hide, show, or disable controls
+|`hiddenActions`, `visibleActions`, `disabledActions`, and `disabledActionReason`
+
+|Apply your own filter values or parameter values
+|`runtimeFilters` and `runtimeParameters`
+
+|Show the Spotter panel
+|`spotterExperienceVersion`
+
+|Respond to App activity, change the App from your application, or open another App
+|`embed.on()`, `embed.trigger()`, and `navigateToDataApp()`
+|===
+
+==== Show, hide, or disable controls
+Use `hideDataAppHeader` to hide the header above the App, so that the App fills the frame. The default value is `false`.
+
+To show, hide, or disable the actions in the App, use the following action IDs in the `hiddenActions`, `visibleActions`, or `disabledActions` array:
+
+* `Action.Present` +
+The *Present* action. Allows users to present the App in slideshow mode.
+* `Action.SpotterOnDataApp` +
+The Spotter panel and the button that reopens it. If you hide this action, the panel and the button are removed. If you disable it, the button stays visible but users cannot click it. This action controls visibility only. To load the panel, set `spotterExperienceVersion`. For more information, see <<_show_the_spotter_panel,Show the Spotter panel>>.
+
+NOTE: The `hiddenActions` array applies to every action in the App. For the other action IDs, see xref:embed-actions.adoc[Show or hide UI actions] and xref:Action.adoc[Action].
+
+Use the following options to set the actions:
+
+* `hiddenActions` +
+Actions to remove from the App.
+* `visibleActions` +
+The only actions to show. Every action that is not listed is hidden.
+* `disabledActions` +
+Actions to gray out. Disabled actions are visible, but users cannot click them.
+* `disabledActionReason` +
+Tooltip for disabled actions. Use one string for all actions, or a map to set a reason for each action. For more information, see xref:embed-actions.adoc#_adding_a_tooltip_to_a_disabled_action[Adding a tooltip to a disabled action].
+
+Use either `hiddenActions` or `visibleActions`, not both. If you set both, the App does not load, and the embed emits `EmbedEvent.Error` with the code `CONFLICTING_ACTIONS_CONFIG`.
+
+[source,JavaScript]
+----
+const embed = new DataAppEmbed(document.getElementById('ts-embed'), {
+  dataAppId: '<app-id>',
+  hideDataAppHeader: true,
+  // Gray out the Present action and explain why
+  disabledActions: [Action.Present],
+  disabledActionReason: 'Presenting is turned off for your account',
+  // Remove the Spotter panel and the button that reopens it
+  hiddenActions: [Action.SpotterOnDataApp],
+});
+----
+
+==== Apply filters and parameters
+When you set `runtimeFilters` or `runtimeParameters`, the SDK sends them to the App when it opens. It never puts them in the iframe URL, regardless of the `excludeRuntimeFiltersfromURL` and `excludeRuntimeParametersfromURL` settings.
+
+* Each runtime filter needs at least one value. If a filter has no values, the App does not open.
+* A filter names a column of the Model used in a data step. A data step whose Model has no such column is not filtered by that filter.
+* Runtime filters do not apply to the App's agent steps that ask Spotter, or to data from Connectors.
+* Runtime parameter values apply to every ThoughtSpot data step whose Model defines the parameter.
+// TODO: verify with engineering. The JSDoc for runtimeFilters in src/embed/data-app.ts says "While any are set, the App's Spotter chat is not shown." SCAL-356769 (Closed) removes that restriction. A developer who sets runtimeFilters with spotterExperienceVersion may see no Spotter panel. Do not state either behavior until confirmed.
+
+[source,JavaScript]
+----
+const embed = new DataAppEmbed(document.getElementById('ts-embed'), {
+  dataAppId: '<app-id>',
+  runtimeFilters: [
+    { columnName: 'Region', operator: RuntimeFilterOp.IN, values: ['West', 'East'] },
+  ],
+  runtimeParameters: [{ name: 'Discount', value: 10 }],
+});
+----
+
+To change them after the App opens, trigger `HostEvent.UpdateRuntimeFilters` and `HostEvent.UpdateParameters` after `EmbedEvent.DataAppReady` is fired. For more information, see xref:events-hostEvents.adoc#data-app-host-events[Host events for Apps].
+
+==== Show the Spotter panel
+To load the Spotter panel in an App, set `spotterExperienceVersion`. Without this option, the App does not show a Spotter panel, regardless of the instance settings. `SpotterExperienceVersion.SPOTTER_2026_11` is the available value.
+
+To show or hide the panel, use `Action.SpotterOnDataApp`. Hiding the action removes the panel and the button that reopens it. The action controls visibility only. It does not load the panel.
+
+[source,JavaScript]
+----
+const embed = new DataAppEmbed(document.getElementById('ts-embed'), {
+  dataAppId: '<app-id>',
+  spotterExperienceVersion: SpotterExperienceVersion.SPOTTER_2026_11,
+});
+----
+
+==== Customize app interactions with events
+Use `embed.on()` to listen for events from the App, and `embed.trigger()` to send host events to the App. For more information about events, see xref:HostEvent.adoc[HostEvent], xref:EmbedEvent.adoc[EmbedEvent], and xref:embed-events.adoc[Events and app integration].
+
+**Listen to events**
+// SOURCE: src/types.ts EmbedEvent docs; src/contracts/embed-event-payloads.ts
+
+`DataAppEmbed` emits the following events. For the payloads, see xref:event-embedEvents.adoc#data-app-embed-events[Embed events for Apps].
+
+[cols="2,4", options="header"]
+|===
+|Event |Description
+
+|`EmbedEvent.DataAppRendered`
+|Emitted when the App frame is drawn. It does not wait for the tiles or their data to load.
+
+|`EmbedEvent.DataAppReady`
+|Emitted when the App session is open. It does not wait for the tiles or their data to load. Send host events that change the App only after this event.
+
+|`EmbedEvent.DataAppRuntimeFiltersChanged`, `EmbedEvent.DataAppRuntimeParametersChanged`, `EmbedEvent.DataAppControlsChanged`
+|Emitted when the App takes a change to its runtime filters, runtime parameters, or controls.
+
+|`EmbedEvent.TileClick`, `EmbedEvent.TileLoad`, `EmbedEvent.TileError`
+|Emitted when a user clicks a tile, when a tile loads its data, and when the data of a tile fails to load.
+
+|`EmbedEvent.Error`
+|Emitted when the embed or the App refuses a configuration or a host event call.
+|===
+
+[source,JavaScript]
+----
+embed.on(EmbedEvent.DataAppRendered, (payload) => {
+  console.log('App is rendered', payload.data.dataAppId);
+});
+
+embed.on(EmbedEvent.TileError, (payload) => {
+  const { tileId, errorCode, connectors } = payload.data;
+  console.warn('Tile failed', tileId, errorCode, connectors);
+});
+----
+
+**Trigger host events**
+// SOURCE: src/types.ts HostEvent docs; PR 788
+
+The following host events work in `DataAppEmbed`:
+
+[cols="2,2,4", options="header"]
+|===
+|Host event |Payload |Description
+
+|`HostEvent.UpdateDataAppControls`
+|`{ controls: [{ id, value }] }`
+|Sets the controls of the open App. Controls that you do not name keep their values.
+
+|`HostEvent.UpdateDataAppName`
+|`{ name }`
+|Shows a different name in the App header. This is display only. The App is not renamed.
+
+|`HostEvent.UpdateRuntimeFilters`
+|`RuntimeFilter[]`
+|Updates the runtime filters of every ThoughtSpot data step. Filters merge by column.
+
+|`HostEvent.UpdateParameters`
+|`RuntimeParameter[]`
+|Sets hidden parameters. Parameters merge by name. A parameter with `isVisibleToUser: true` is an App control. Set it with `HostEvent.UpdateDataAppControls`.
+|===
+
+Send host events only after the App session is open. Listen for `EmbedEvent.DataAppReady` first. The App refuses these host events until then.
+
+`HostEvent.UpdateDataAppControls`, `HostEvent.UpdateRuntimeFilters`, and `HostEvent.UpdateParameters` do not reject when a call is refused. The promise returned by `trigger()` resolves with `{ success: false, errorType, code, message }`. `HostEvent.UpdateDataAppName` rejects with a message instead. For more information, see xref:events-hostEvents.adoc#data-app-host-events[Host events for Apps].
+
+[source,JavaScript]
+----
+embed.on(EmbedEvent.DataAppReady, () => {
+  embed
+    .trigger(HostEvent.UpdateDataAppControls, {
+      controls: [{ id: 'depot', value: { op: 'in', values: ['Austin'] } }],
+    })
+    .then((reply) => {
+      if (!reply.success) console.warn(reply.code, reply.message);
+    });
+});
+----
+
+**Open another App**
+// SOURCE: navigateToDataApp() in src/embed/data-app.ts
+
+To open a different App in the same embed without reloading the iframe, call `navigateToDataApp()`. The runtime filters and runtime parameters stay as they are.
+
+[source,JavaScript]
+----
+embed.navigateToDataApp('<another-app-id>');
+----
+
+=== Verify the embedded App
+. Load the embedded App in your application. If the embedding is successful, you see the App with its header and tiles.
+. Verify that the tiles load and show the expected data.
+. If you set `runtimeFilters`, `runtimeParameters`, or action options, verify that they are applied.
+. If you see a blank screen:
+** Verify that your embed code has the correct ThoughtSpot host URL, and that your ThoughtSpot instance is accessible.
+** Verify that the authentication credentials used in your code are valid.
+** Verify that Apps are turned on for your instance, and that the App ID belongs to a published App that the user can access.
+
+=== Limitations and constraints
+* `DataAppEmbed` displays published Apps. Users create and edit Apps in ThoughtSpot.
+* The `fullHeight` option is not supported.
+* Runtime filters and parameters merge. A new value replaces the old value for the same column or name. Nothing can be removed from an open App.
+* Updating runtime filters or hidden parameters reloads the tiles of the App. The values that the viewer picked in the App are kept.
+* Tile events are sent only by Apps that are built with tile support.
+
+== Embed the Apps page
+// SOURCE: https://github.com/thoughtspot/visual-embed-sdk/pull/734; src/embed/app.ts
+To let users open and browse Apps in the embedded ThoughtSpot application, use the `AppEmbed` component and set `enableDataApps` to `true`. The Apps page is part of the full application embed, so users also get the other pages and navigation of the application. For more information about full application embedding, see xref:full-embed.adoc[Embed full application].
+
+The following example shows the minimum configuration that is required to show Apps:
+
+[source,JavaScript]
+----
+import { AppEmbed, AuthType, init } from '@thoughtspot/visual-embed-sdk';
+
+init({
+  thoughtSpotHost: '<ThoughtSpot-host>', // Replace with your ThoughtSpot instance URL
+  authType: AuthType.None,
+});
+
+const embed = new AppEmbed(document.getElementById('ts-embed'), {
+  enableDataApps: true,
+  path: 'insights/home/apps', // Opens the embed on the Apps page
+});
+
+embed.render();
+----
+
+[cols="2,1,4", options="header"]
+|===
+|Attribute |Type |Description
+
+|`thoughtSpotHost`
+|__String__
+|Required. The URL of your ThoughtSpot instance. Set it in `init()`. For more information, see xref:getting-started.adoc#initSdk[Initialize the SDK].
+
+|`authType`
+|__AuthType__
+|Required. The authentication method. For testing, you can use `AuthType.None`, which uses the browser's existing ThoughtSpot session. For production, see xref:embed-authentication.adoc[Embed authentication].
+
+|`enableDataApps`
+|__Boolean__
+|Required to show Apps. Shows the Apps list, the Apps item in the left navigation, and the App pages in the embedded application. The default value is `false`. Apps must also be turned on for your ThoughtSpot instance. This option cannot turn them on by itself.
+
+|`path`
+|__String__
+|Optional. Opens the embed on a specific page. Set it to `insights/home/apps` to open the embed on the Apps page. If you do not set `path`, the embed opens on the default page, and users can open Apps from the left navigation panel when it is visible.
+|===
+
+=== Customize the app interface (Optional)
+The `AppEmbed` component supports the customization options of a full application embed. The following table shows how the customization options for a single app apply to the Apps page:
+
+[cols="3,2,2", options="header"]
+|===
+|Customization |Embed a single app |Embed the Apps page
+
+|Hide the App header (`hideDataAppHeader`)
+|Available
+|Not available
+
+|Hide, show, or disable actions (`hiddenActions`, `visibleActions`, `disabledActions`, `disabledActionReason`)
+|Available
+|Available
+
+|Show or hide the navigation bars (`showPrimaryNavbar`, `hideHomepageLeftNav`, `disableProfileAndHelp`)
+|Not applicable
+|Available
+
+|Open another App (`navigateToDataApp()`)
+|Available
+|Use `navigateToPage()`
+
+|App-specific embed events and host events
+|Available
+|Not available
+|===
+// TODO: verify with engineering. Confirm which options take effect on the Apps list and App pages inside AppEmbed: the action options (including Action.Present and Action.SpotterOnDataApp), spotterExperienceVersion, runtimeFilters, and runtimeParameters. The SDK accepts these options in AppEmbed (types.ts, app.ts). The SDK docs describe runtimeFilters and runtimeParameters for Liveboards and Answers only, and do not mention Apps. Add rows to this table when confirmed.
+
+The following options are commonly used with the Apps page:
+
+[cols="2,4", options="header"]
+|===
+|Option |Description
+
+|`showPrimaryNavbar`
+|__Boolean__. Shows or hides the top navigation bar.
+
+|`hideHomepageLeftNav`
+|__Boolean__. Hides the left navigation panel on the home page. The `showPrimaryNavbar` option takes precedence over this option.
+
+|`disableProfileAndHelp`
+|__Boolean__. Hides the help and profile buttons on the top navigation bar.
+
+|`hiddenActions`, `visibleActions`, `disabledActions`, `disabledActionReason`
+|Control the visibility and availability of menu actions in the embedded application. For more information, see xref:embed-actions.adoc[Show or hide UI actions].
+|===
+
+For more customization options, see the following pages:
+
+* xref:full-app-customize.adoc[Customize full application embedding]
+* xref:customize-nav-full-embed.adoc[Customize navigation experience]
+* xref:AppViewConfig.adoc[AppViewConfig]
+
+==== Customize app interactions with events
+`AppEmbed` emits the same events as a full application embed. To detect when a user moves between pages, listen for `EmbedEvent.RouteChange`. To take users to the Apps page from your application, call `navigateToPage()`. Import `EmbedEvent` from `@thoughtspot/visual-embed-sdk` to use `EmbedEvent.RouteChange`.
+
+[source,JavaScript]
+----
+embed.on(EmbedEvent.RouteChange, (payload) => {
+  console.log('Route changed', payload);
+});
+
+// Open the Apps page from a button in your application
+document.getElementById('openApps').addEventListener('click', () => {
+  embed.navigateToPage('insights/home/apps');
+});
+----
+
+The App-specific events and host events, such as `EmbedEvent.DataAppReady`, `EmbedEvent.TileLoad`, and `HostEvent.UpdateDataAppControls`, are supported in `DataAppEmbed` only. To use them, xref:embed-data-app.adoc#_embed_a_single_app[embed a single app]. For more information about events, see xref:HostEvent.adoc[HostEvent], xref:EmbedEvent.adoc[EmbedEvent], and xref:embed-events.adoc[Events and app integration].
+
+=== Verify the embedded Apps page
+. Load the embedded application. If the embedding is successful, you see the Apps list, or the application page that you set in `path`.
+. Open an App and verify that its tiles load and show the expected data.
+. If the Apps list or the Apps item in the left navigation doesn't appear:
+** Verify that `enableDataApps` is set to `true`.
+** Verify that Apps are turned on for your ThoughtSpot instance.
+** Verify that the left navigation panel is visible. Check the `showPrimaryNavbar` and `hideHomepageLeftNav` settings.
+
+=== Limitations and constraints
+* The `enableDataApps` option shows Apps only when Apps are turned on for the ThoughtSpot instance. It cannot turn them on.
+* The Apps page is part of the full application embed. The xref:full-embed.adoc[limitations of full application embedding] apply.
+* The `dataAppId` and `hideDataAppHeader` options, and the `navigateToDataApp()` method, are available in `DataAppEmbed` only.
+* The App-specific embed events and host events are available only in `DataAppEmbed`. These include `EmbedEvent.DataAppReady`, `EmbedEvent.TileClick`, `EmbedEvent.TileLoad`, `EmbedEvent.TileError`, `HostEvent.UpdateDataAppControls`, and `HostEvent.UpdateDataAppName`.
+
+== Additional resources
+
+* xref:events-hostEvents.adoc#data-app-host-events[Host events for Apps]
+* xref:event-embedEvents.adoc#data-app-embed-events[Embed events for Apps]
+* xref:runtime-filters.adoc[Runtime filters]
+* xref:embed-actions.adoc[Show or hide UI actions]
+* xref:full-embed.adoc[Embed full application]
+* xref:api-changelog.adoc[Visual Embed SDK changelog]
+* xref:EmbedEvent.adoc[EmbedEvent], xref:HostEvent.adoc[HostEvent], and xref:Action.adoc[Action] reference
