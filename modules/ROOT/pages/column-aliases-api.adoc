@@ -40,8 +40,8 @@ Call `POST /api/rest/2.0/metadata/column-aliases/export` to get the current colu
 Add, change, or remove rows.
 . <<import-column-aliases, Import the column aliases>> +
 Call `POST /api/rest/2.0/metadata/column-aliases/import` with the `ALL_OR_NONE` or `DELTA` import policy.
-. <<delete-column-aliases, Delete column aliases>> (optional) +
-Call `POST /api/rest/2.0/metadata/column-aliases/delete` to clear all column aliases of a model, for example before you import a new set.
+
+To remove all column aliases of one or more models, call `POST /api/rest/2.0/metadata/column-aliases/delete`. For more information, see <<delete-column-aliases, Delete column aliases>>.
 
 [#import-column-aliases]
 == Import column aliases
@@ -62,7 +62,7 @@ __String__
 | Optional. Character that separates the columns in the CSV file. The default is a comma (`,`).
 | `import_policy` +
 __String__
-| Optional. How ThoughtSpot applies the file to the existing column aliases of the model. The default is `ALL_OR_NONE`. For more information, see <<import-policies, Import policies>>.
+| Optional. How ThoughtSpot applies the file to the existing column aliases of the model. Valid values are `ALL_OR_NONE` and `DELTA`. The default is `ALL_OR_NONE`. For more information, see <<import-policies, Import policies>>.
 |===
 
 [#csv-file-format]
@@ -74,16 +74,18 @@ The CSV file must have a header row. Use the following columns:
 | Column | Description
 | `column` | Required. Name of the column in the model.
 | `locale` | Required. Locale of the alias, for example `fr-FR`. Use `TS_WILDCARD_ALL` to apply the alias to every locale.
-| `alias` | Required. The alias of the column. The value of a row can be empty. With the `DELTA` policy, you can leave out the whole column.
-| `description` | Required. The description of the column. The value of a row can be empty. With the `DELTA` policy, you can leave out the whole column.
-| `org_name` | Targets the alias at an Org. Use `TS_WILDCARD_ALL` to apply the alias to every Org. Required when Org and group targeting is enabled on your instance. Otherwise optional.
-| `group_name` | Targets the alias at a group. Use `TS_WILDCARD_ALL` to apply the alias to every group. Required when Org and group targeting is enabled on your instance. Otherwise optional.
+| `alias` | Required. The alias of the column. The value of a row can be empty.
+| `description` | Required. The description of the column. The value of a row can be empty.
+| `org_name` | Targets the alias at an Org. Use `TS_WILDCARD_ALL` to apply the alias to every Org. Required when Org-level and group-level column aliases are enabled on your instance. Otherwise optional.
+| `group_name` | Targets the alias at a group. Use `TS_WILDCARD_ALL` to apply the alias to every group. Required when Org-level and group-level column aliases are enabled on your instance. Otherwise optional.
 | `operation` | Optional. Used only with the `DELTA` policy. Set it to `UPSERT` or `DELETE`. For more information, see <<import-policies, Import policies>>.
 |===
 
+With the `DELTA` policy, you can leave out either the `alias` or the `description` column.
+
 ThoughtSpot identifies each column alias by its `column`, `locale`, `org_name`, and `group_name` values.
 
-// TODO: verify with engineering: how Org and group targeting and the DELTA policy are enabled. If a backend setting is required, use "To enable this feature, contact ThoughtSpot Support."
+// TODO: verify with engineering: how Org-level and group-level column aliases and the DELTA policy are enabled. If a backend setting is required, use "To enable this feature, contact ThoughtSpot Support."
 
 [#import-policies]
 === Import policies
@@ -101,7 +103,7 @@ The `DELTA` policy is available only when it is enabled on your instance. Otherw
 With either policy, ThoughtSpot validates the whole file before it writes anything. If any row is invalid, ThoughtSpot does not change any column alias, and the error lists the invalid rows.
 
 === File size and request headers
-* Requests must include a `Content-Length` header. A request without it is rejected with a `411` error.
+* Requests must include a `Content-Length` header. A request without it is rejected with a `411` error. cURL adds this header automatically when you send the file with `-F`.
 * Files of up to 25 MB are supported. A larger request is rejected with a `413` error.
 * To import more column aliases, split them into several files and import them one after another with `import_policy` set to `DELTA`.
 
@@ -126,12 +128,25 @@ curl -X POST \
   -F 'import_policy=ALL_OR_NONE'
 ----
 
+[CAUTION]
+====
+With the `ALL_OR_NONE` policy, ThoughtSpot deletes every column alias of the model that is not in the file. To add or change only the rows in the file, set `import_policy` to `DELTA`.
+====
+
 The following example of a CSV file sets a French alias and description for a column:
 
 [source,csv]
 ----
 column,locale,alias,description
 Revenue,fr-FR,Chiffre d'affaires,Revenu total
+----
+
+When Org-level and group-level column aliases are enabled on your instance, the file must also include the `org_name` and `group_name` columns. For example:
+
+[source,csv]
+----
+column,locale,alias,description,org_name,group_name
+Revenue,fr-FR,Chiffre d'affaires,Revenu total,TS_WILDCARD_ALL,TS_WILDCARD_ALL
 ----
 
 A successful request returns HTTP `204 No Content`.
@@ -186,7 +201,7 @@ This operation deletes *all* column aliases of the specified models, for every l
 | Parameter | Description
 | `model_identifiers` +
 __Array of strings__
-| Required. Identifiers of the models whose column aliases you delete.
+| Required. GUIDs, names, or custom object IDs of the models whose column aliases you delete. ThoughtSpot matches names and IDs exactly, and the match is case-sensitive.
 |===
 
 ThoughtSpot checks all models first. If a model is not found (`400`) or you do not have edit access to it (`403`), the request fails and ThoughtSpot deletes no column aliases.
