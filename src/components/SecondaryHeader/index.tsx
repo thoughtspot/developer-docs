@@ -142,7 +142,7 @@ export const CATEGORY_PAGEIDS: Record<DocCategory, string[]> = {
     ],
 };
 
-const MUZE_STUDIO_URL = 'https://developers.thoughtspot.com/charts';
+const CHARTS_STUDIO_URL = 'https://developers.thoughtspot.com/charts';
 
 const SecondaryHeader = (props: {
     activeCategory: DocCategory;
@@ -249,18 +249,18 @@ const SecondaryHeader = (props: {
                             </button>
                         </li>
                     ))}
-                    {/* External link: Muze Studio lives outside the docs site */}
+                    {/* External link: Charts Studio lives outside the docs site */}
                     <li role="none">
                         <a
-                            href={MUZE_STUDIO_URL}
+                            href={CHARTS_STUDIO_URL}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="secondary-header__tab"
-                            aria-label="Muze Studio (opens in a new tab)"
+                            aria-label="Charts Studio (opens in a new tab)"
                             role="tab"
                             aria-selected={false}
                         >
-                            Muze Studio
+                            Charts Studio
                             <FiArrowUpRight className="secondary-header__external-icon" aria-hidden="true" />
                         </a>
                     </li>
@@ -307,13 +307,13 @@ const SecondaryHeader = (props: {
                                 </button>
                             ))}
                             <a
-                                href={MUZE_STUDIO_URL}
+                                href={CHARTS_STUDIO_URL}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="secondary-header__mobile-item"
                                 onClick={() => setMobileMenuOpen(false)}
                             >
-                                Muze Studio
+                                Charts Studio
                                 <FiArrowUpRight className="secondary-header__external-icon" aria-hidden="true" />
                             </a>
                         </div>
