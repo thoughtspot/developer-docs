@@ -8,19 +8,22 @@
 :keywords: build index, reindex, search readiness, search index, metadata, REST API
 
 // SOURCE: build-metadata-index.md, fetch-metadata-search-readiness.md (REST API reference)
-ThoughtSpot provides the following REST API v2 endpoints to manage Search indexing:
+ThoughtSpot provides REST API v2 endpoints to manage Search indexing. These APIs are available from ThoughtSpot Cloud 27.1.0.cl onwards.
 
-* `POST /api/rest/2.0/metadata/{logical_table_identifier}/build-index`: Triggers a rebuild of the search index of a table or view.
-* `GET /api/rest/2.0/metadata/{guid}/search-readiness`: Checks whether the latest version of a metadata object is available in Search.
+You can use the metadata indexing APIs to:
 
-These APIs are available from ThoughtSpot Cloud 27.1.0.cl onwards.
+* Rebuild the search index of a table or view after you load new data, so that the new column values become searchable
+* Check whether the latest version of a table, model, user, or group is available in Search
+
+== Required permissions
+The permissions depend on the endpoint:
+
+* `POST /api/rest/2.0/metadata/{logical_table_identifier}/build-index`: Edit access to the logical table, or the `ADMINISTRATION` (**Can administer ThoughtSpot**) or `ORG_ADMINISTRATION` (**Can administer Org**) privilege. To reindex a table in another Org, you need cluster administrator privileges.
+* `GET /api/rest/2.0/metadata/{guid}/search-readiness`: The `ADMINISTRATION` (**Can administer ThoughtSpot**) privilege.
 
 [#build-index]
 == Rebuild the search index of a table
 The `/api/rest/2.0/metadata/{logical_table_identifier}/build-index` API endpoint triggers a rebuild of the search index of a logical table, such as a table or view. Use it after you load new data into a table, so that the new column values become searchable without waiting for the next scheduled indexing run.
-
-=== Required permissions
-You need edit access to the logical table, or the `ADMINISTRATION` (**Can administer ThoughtSpot**) or `ORG_ADMINISTRATION` (**Can administer Org**) privilege. To reindex a table in another Org, you need cluster administrator privileges.
 
 === Request parameters
 [cols="2,4", options="header"]
@@ -29,13 +32,17 @@ You need edit access to the logical table, or the `ADMINISTRATION` (**Can admini
 | `logical_table_identifier` +
 __String__
 | Required. Path parameter. GUID, name, or custom object ID of the logical table, such as a table or view, whose search index you want to rebuild.
+| `org_identifier` +
+__String__
+| Optional. Request body property. ID or name of the Org that contains the logical table. If you don't set it, ThoughtSpot uses the Org of the current session.
 |===
-
-// TODO: verify with engineering: the optional org_identifier request body property (listed in the Jira epic but not in the REST API reference)
 
 === Behavior
 * The request is non-blocking. A `204` response means that ThoughtSpot accepted the reindex request, not that indexing has finished. Indexing runs in the background, and its duration depends on the size of the table.
-* The endpoint reindexes a table that has already been indexed at least once. A table that has not been indexed yet is picked up by the next scheduled indexing run.
+* The endpoint reindexes a table that has already been indexed at least once. A table that hasn't been indexed yet is picked up by the next scheduled indexing run.
+
+=== Response
+A successful request returns HTTP `204 No Content`, without a response body.
 
 === Example request
 
@@ -48,14 +55,22 @@ curl -X POST \
   --data-raw '{}'
 ----
 
-A successful request returns HTTP `204 No Content`.
+To reindex a table in a specific Org, set `org_identifier` in the request body:
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/metadata/{LOGICAL_TABLE_GUID}/build-index' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "org_identifier": "{ORG_ID_OR_NAME}"
+}'
+----
 
 [#search-readiness]
 == Check search readiness
-After you create or update a table, model, user, or group, Search indexes the change asynchronously. The object may not appear in search results right away. The `/api/rest/2.0/metadata/{guid}/search-readiness` API endpoint tells you whether the latest version of the object is available in Search. Poll it, for example, before you run a search query on a model that you imported with xref:tml-import.adoc[TML].
-
-=== Required permissions
-The endpoint requires the `ADMINISTRATION` (**Can administer ThoughtSpot**) privilege.
+After you create or update a table, model, user, or group, Search indexes the change asynchronously. The object may not appear in search results right away. The `/api/rest/2.0/metadata/{guid}/search-readiness` API endpoint checks whether the latest version of the object is available in Search. Poll it, for example, before you run a search query on a model that you imported with xref:tml-import.adoc[TML].
 
 === Request parameters
 [cols="2,4", options="header"]
@@ -72,19 +87,27 @@ A successful request returns HTTP `200 OK` with the following fields:
 [cols="2,4", options="header"]
 |===
 | Field | Description
-| `state`
+| `state` +
+__String__
 a|The readiness state of the object:
 
 * `OBJECT_READY`: The latest version of the object is available in Search.
-* `OBJECT_NOT_READY`: The object exists, but Search has not indexed its latest version yet. Retry after a short interval.
-* `TYPE_NOT_SUPPORTED`: The object exists, but ThoughtSpot cannot check its type.
-* `OBJECT_NOT_VALID`: The `guid` value is not a valid GUID, or no object with that GUID exists.
-| `object_version` | The metadata version at which the object was last written.
-| `indexed_version` | The latest metadata version that Search has indexed. The object is ready when `indexed_version` is greater than or equal to `object_version`.
+* `OBJECT_NOT_READY`: The object exists, but Search hasn't indexed its latest version yet. Retry after a short interval.
+* `TYPE_NOT_SUPPORTED`: The object exists, but ThoughtSpot can't check its type.
+* `OBJECT_NOT_VALID`: The `guid` value isn't a valid GUID, or no object with that GUID exists.
+| `metadata_id` +
+__String__
+| GUID of the object that ThoughtSpot checked.
+| `object_version` +
+__Integer__
+| The metadata version at which the object was last written. The value is `-1` if `state` is `OBJECT_NOT_VALID` or `TYPE_NOT_SUPPORTED`.
+| `indexed_version` +
+__Integer__
+| The latest metadata version that Search has indexed. The object is ready when `indexed_version` is greater than or equal to `object_version`. The value is `-1` if `state` is `OBJECT_NOT_VALID` or `TYPE_NOT_SUPPORTED`, or if the Search service is unavailable.
+| `detail` +
+__String__
+| A message that explains the readiness state.
 |===
-
-The response example also includes the `metadata_id` and `detail` fields.
-// TODO: verify with engineering: the meaning of the metadata_id and detail response fields
 
 === Example request
 

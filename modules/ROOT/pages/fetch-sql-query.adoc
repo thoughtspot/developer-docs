@@ -7,65 +7,161 @@
 :page-description: Use the fetch SQL query REST API v2 endpoint to get the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer, or a search query on a data source without running it.
 :keywords: SQL query, fetch SQL, Answer SQL, Liveboard SQL, search query, runtime filter, REST API
 
-The `POST /api/rest/2.0/metadata/sql/fetch` API endpoint fetches the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer, or a search query on a data source. ThoughtSpot does not run the query.
+// SOURCE: fetch-sql-query.md (REST API reference)
+ThoughtSpot provides the `POST /api/rest/2.0/metadata/sql/fetch` REST API v2 endpoint to fetch the SQL query that ThoughtSpot generates for an object. ThoughtSpot does not run the query.
 
-Use this API to inspect or audit the SQL that ThoughtSpot sends to your data warehouse, or to check the SQL of an Answer before you save it.
+You can use the fetch SQL query API to:
+
+* Inspect or audit the SQL that ThoughtSpot sends to your data warehouse
+* Check the SQL of an Answer before you save it
+* Get the SQL of a saved Answer or of one or all visualizations of a saved Liveboard
+* Get the SQL of a search query on a Model, View, or Table
 
 This API is available from ThoughtSpot Cloud 27.1.0.cl onwards.
 
-== Required access
-* Saved Answer and `LIVEBOARD`: At least view access to the object.
-* Unsaved Answer and `LOGICAL_TABLE`: Access to every data source that the query uses. If xref:roles.adoc[Role-Based Access Control (RBAC)] is enabled, the `CAN_CREATE_ANSWERS` privilege is also required.
+[NOTE]
+====
+To get the data and the SQL query in one call, use the xref:data-apis-v2.adoc[search data API] with `include_sql_query` set to `true`.
+====
 
-== Request parameters
-Set only the fields in `metadata` that the type of the object uses:
+== Required permissions
+The permissions depend on the object type:
+
+* Saved Answer and Liveboard: At least view access to the object.
+* Unsaved Answer and search query on a data source: Access to every data source that the query uses. If xref:roles.adoc[Role-Based Access Control (RBAC)] is enabled, the `CAN_CREATE_ANSWERS` (**Can create Answers**) privilege is also required.
+
+[#fetch-sql]
+== Fetch the SQL query
+The `/api/rest/2.0/metadata/sql/fetch` API endpoint returns the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer, or a search query on a data source.
+
+=== Request parameters
+[cols="2,4", options="header"]
+|===
+| Parameter | Description
+| `metadata` +
+__Object__
+| Required. The object whose SQL query you want to fetch. Set only the fields that the object type uses. For more information, see <<metadata-fields, Fields of the metadata object>>.
+| `query_string` +
+__String__
+| Optional. The search tokens to apply on the data source, for example `[sales] [region]`. Required when `metadata.type` is `LOGICAL_TABLE`. Not supported with other types.
+| `runtime_filter` +
+__Object__
+| Optional. Runtime filters to apply before ThoughtSpot generates the SQL query. The format is the same as in the xref:data-apis-v2.adoc[data APIs]. Supported for saved Answers, Liveboards, and `LOGICAL_TABLE`. Not supported with `tml`. Set the filters in the TML instead.
+| `runtime_sort` +
+__Object__
+| Optional. Runtime sort conditions to apply. The format and the restrictions are the same as for `runtime_filter`.
+| `runtime_param_override` +
+__Object__
+| Optional. Runtime parameter overrides to apply. The format and the restrictions are the same as for `runtime_filter`.
+|===
+
+The SQL query matches the query that ThoughtSpot would run to fetch the data with the same runtime overrides.
+
+[#metadata-fields]
+=== Fields of the metadata object
+[cols="2,4", options="header"]
+|===
+| Field | Description
+| `type` +
+__String__
+| Optional. Type of the object. Valid values are `ANSWER`, `LIVEBOARD`, and `LOGICAL_TABLE`. Required if `identifier` is a name. If you do not set it, ThoughtSpot takes the type from the request in this order: `tml` means `ANSWER`, `query_string` means `LOGICAL_TABLE`, and a GUID in `identifier` means the type of that object.
+| `identifier` +
+__String__
+| GUID or name of the object. Required for a saved Answer, a saved Liveboard, and a `LOGICAL_TABLE` (Model, View, or Table).
+| `visualization_identifiers` +
+__Array of strings__
+| Optional. The GUID or name of each visualization to fetch the SQL for. Supported only with `LIVEBOARD`. If you do not set it, the API returns the SQL of all visualizations on the Liveboard.
+| `tml` +
+__String__
+| Answer TML of an unsaved Answer, in YAML or JSON format. Supported only with `ANSWER`. Do not set it together with `identifier`. The TML of other object types, such as a Liveboard or a Model, is not supported.
+|===
+
+Use the fields as follows:
 
 [cols="2,3,3", options="header"]
 |===
 | `metadata.type` | Fields in `metadata` | Object
 | `ANSWER` | `identifier` | Saved Answer
-| `ANSWER` | `tml` | Unsaved Answer, sent as Answer TML
-| `LIVEBOARD` | `identifier`, optional `visualization_identifiers` | Saved Liveboard
-| `LOGICAL_TABLE` | `identifier` (Model, View, or Table) | Search query on a data source. Also set `query_string`.
+| `ANSWER` | `tml` | Unsaved Answer. An unsaved Answer has no GUID.
+| `LIVEBOARD` | `identifier`, and optionally `visualization_identifiers` | Saved Liveboard
+| `LOGICAL_TABLE` | `identifier` | Search query on a data source. Also set `query_string`.
 |===
 
-`metadata.type`::
-Optional. It is required if `identifier` is a name. If you do not set it, ThoughtSpot takes the type from the request in this order: `tml` means `ANSWER`, `query_string` means `LOGICAL_TABLE`, and a GUID in `identifier` means the type of that object.
+=== Search query on a data source
+For `LOGICAL_TABLE`, ThoughtSpot generates the SQL for the table visualization of the search, without a `LIMIT` or `OFFSET` clause. In the response, `metadata_id` is the GUID of the data source, `metadata_name` is the query string, and `metadata_type` is `LOGICAL_TABLE`.
 
-`query_string`::
-Top-level parameter. The search tokens to apply on the data source. Required with `LOGICAL_TABLE` and not supported with other types.
-
-`runtime_filter`, `runtime_sort`, and `runtime_param_override`::
-Top-level parameters, with the same format as in the data APIs. They apply to saved Answers, Liveboards, and `LOGICAL_TABLE`, so the SQL matches the query that fetching the data with the same overrides would run. They are not supported with `tml`. Set the filters and parameter values in the TML instead.
-
+=== Errors
 The API returns a `400` error if any of the following is true:
 
 * `metadata` is missing a field that its type requires, or contains a field that its type does not use.
 * `query_string` is missing with `LOGICAL_TABLE`, or is set with another type.
 * A runtime override is set with `tml`.
 
-== Usage guidelines
-* `LIVEBOARD`: If `visualization_identifiers` is not set, the API returns the SQL of all visualizations.
-* Unsaved Answer: Send the Answer TML in YAML or JSON format in `tml`, with `type` set to `ANSWER` or not set. An unsaved Answer is not a saved object in ThoughtSpot and has no GUID. The TML of other object types, such as a Liveboard or a Model, is not supported.
-* `LOGICAL_TABLE`: Pass the search tokens in `query_string`. ThoughtSpot generates the SQL for the table visualization of the search, without a `LIMIT` or `OFFSET` clause. In the response, `metadata_id` is the GUID of the data source, `metadata_name` is the query string, and `metadata_type` is `LOGICAL_TABLE`. To get the data and the SQL in one call, use the search data API with `include_sql_query` set to `true`.
+=== Response
+A successful request returns HTTP `200 OK` with the following fields:
 
-== Example request
-The following request fetches the SQL of a search query on a Model, with a runtime filter:
+[cols="2,4", options="header"]
+|===
+| Field | Description
+| `metadata_id` +
+__String__
+| GUID of the object.
+| `metadata_name` +
+__String__
+| Name of the object.
+| `metadata_type` +
+__String__
+| Type of the object.
+| `sql_queries` +
+__Array of objects__
+a|SQL queries of the object. Each item has the following fields:
 
-[source,JSON]
+* `metadata_id`: GUID of the Answer, visualization, or data source.
+* `metadata_name`: Name of the Answer or visualization, or the query string.
+* `sql_query`: The SQL query.
+|===
+
+=== Example requests
+The following example fetches the SQL of a search query on a Model, with a runtime filter:
+
+[source,cURL]
 ----
-{
-   "metadata":{
-      "type":"LOGICAL_TABLE",
-      "identifier":"cd252e5c-b552-49a8-821d-3eadaa049cca"
-   },
-   "query_string":"[sales] [region]",
-   "runtime_filter":{"col1":"region","op1":"EQ","val1":"West"}
-}
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/metadata/sql/fetch' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "metadata": {
+    "type": "LOGICAL_TABLE",
+    "identifier": "cd252e5c-b552-49a8-821d-3eadaa049cca"
+  },
+  "query_string": "[sales] [region]",
+  "runtime_filter": {
+    "col1": "region",
+    "op1": "EQ",
+    "val1": "West"
+  }
+}'
 ----
 
-== Example response
-A successful request returns HTTP `200 OK` with the SQL query:
+The following example fetches the SQL of one visualization of a saved Liveboard:
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/metadata/sql/fetch' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "metadata": {
+    "type": "LIVEBOARD",
+    "identifier": "{LIVEBOARD_GUID}",
+    "visualization_identifiers": ["{VISUALIZATION_GUID}"]
+  }
+}'
+----
+
+=== Example response
 
 [source,JSON]
 ----
@@ -85,4 +181,5 @@ A successful request returns HTTP `200 OK` with the SQL query:
 
 == Additional resources
 
+* xref:data-apis-v2.adoc[Search data]
 * xref:rest-api-v2-reference.adoc[REST API v2.0 reference]
