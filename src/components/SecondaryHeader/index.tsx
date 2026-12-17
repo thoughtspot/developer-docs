@@ -3,6 +3,7 @@ import { navigate } from 'gatsby';
 import { GiHamburgerMenu } from '@react-icons/all-files/gi/GiHamburgerMenu';
 import { MdClear } from '@react-icons/all-files/md/MdClear';
 import { AiOutlineCaretDown } from '@react-icons/all-files/ai/AiOutlineCaretDown';
+import { FiArrowUpRight } from '@react-icons/all-files/fi/FiArrowUpRight';
 import Dropdown from '../Dropdown';
 import './index.scss';
 
@@ -141,6 +142,8 @@ export const CATEGORY_PAGEIDS: Record<DocCategory, string[]> = {
     ],
 };
 
+const CHARTS_STUDIO_URL = 'https://developers.thoughtspot.com/charts';
+
 const SecondaryHeader = (props: {
     activeCategory: DocCategory;
     onCategoryChange: (category: DocCategory) => void;
@@ -246,6 +249,21 @@ const SecondaryHeader = (props: {
                             </button>
                         </li>
                     ))}
+                    {/* External link: Charts Studio lives outside the docs site */}
+                    <li role="none">
+                        <a
+                            href={CHARTS_STUDIO_URL}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="secondary-header__tab"
+                            aria-label="Charts Studio (opens in a new tab)"
+                            role="tab"
+                            aria-selected={false}
+                        >
+                            Charts Studio
+                            <FiArrowUpRight className="secondary-header__external-icon" aria-hidden="true" />
+                        </a>
+                    </li>
                 </ul>
 
                 {/* Mobile: nav-toggle + category picker */}
@@ -288,6 +306,16 @@ const SecondaryHeader = (props: {
                                     {CATEGORY_LABELS[cat]}
                                 </button>
                             ))}
+                            <a
+                                href={CHARTS_STUDIO_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="secondary-header__mobile-item"
+                                onClick={() => setMobileMenuOpen(false)}
+                            >
+                                Charts Studio
+                                <FiArrowUpRight className="secondary-header__external-icon" aria-hidden="true" />
+                            </a>
                         </div>
                     )}
                 </div>
