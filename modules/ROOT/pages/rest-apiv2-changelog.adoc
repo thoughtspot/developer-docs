@@ -28,7 +28,8 @@ The following endpoints are deprecated in 27.1.0.cl and later releases. These en
 For the replacement option for each endpoint, see xref:deprecated-features.adoc#spotterApiEndpoints[Spotter REST API endpoints deprecation].
 
 === Manual translation template export API
-// SOURCE: SCAL-344635; export-manual-translation-template.md (REST API reference)
+The following enhancements are introduced in this release:
+
 * `POST /api/rest/2.0/localizations/manual-translation/template/export` +
 Exports a CSV template of the translatable strings of one or more Liveboards.
 * `POST /api/rest/2.0/localizations/manual-translation/import` +
@@ -40,17 +41,18 @@ For more information, see xref:manual-translation.adoc#export-translation-templa
 
 The `POST /api/rest/2.0/metadata/{logical_table_identifier}/build-index` endpoint triggers a rebuild of the search index of a logical table, such as a table or view. Use it after you load new data into a table, so that the new column values become searchable without waiting for the next scheduled indexing run.
 
+////
 * `logical_table_identifier` accepts the GUID, name, or custom object ID of the logical table.
 * The request is non-blocking. A `204` response means that ThoughtSpot queued the reindex request, not that indexing has finished.
 * The endpoint reindexes a table that has been indexed at least once. A table that has not been indexed yet is picked up by the next scheduled indexing run.
 * The endpoint requires edit access to the logical table, or the `ADMINISTRATION` or `ORG_ADMINISTRATION` privilege. Reindexing a table in another Org requires cluster administrator privileges.
-
+////
 For more information, see xref:metadata-index-apis.adoc#build-index[Rebuild the search index of a table].
 
 === Metadata search readiness API
-// SOURCE: SCAL-327145; fetch-metadata-search-readiness.md (REST API reference)
 The `GET /api/rest/2.0/metadata/{guid}/search-readiness` endpoint checks whether the latest version of a metadata object is available in Search. After you create or update a Table, Model, user, or group, Search indexes the change asynchronously, so the object may not appear in search results right away. Poll this endpoint until the object is ready, for example before you run a search query on a Model that you imported with TML.
 
+////
 * The `guid` path parameter takes the GUID of the object. ThoughtSpot detects the object type automatically. The supported types are Tables and Models (`LOGICAL_TABLE`), users (`USER`), and user groups (`USER_GROUP`).
 * The `state` property in the response is one of the following:
 ** `OBJECT_READY`: The latest version of the object is available in Search.
@@ -58,8 +60,7 @@ The `GET /api/rest/2.0/metadata/{guid}/search-readiness` endpoint checks whether
 ** `TYPE_NOT_SUPPORTED`: The object exists, but ThoughtSpot cannot check its type.
 ** `OBJECT_NOT_VALID`: The `guid` value is not a valid GUID, or no object with that GUID exists.
 * The response also returns `object_version`, the metadata version at which the object was last written, and `indexed_version`, the latest metadata version that Search has indexed. The object is ready when `indexed_version` is greater than or equal to `object_version`.
-* The endpoint requires the `ADMINISTRATION` (*Can administer ThoughtSpot*) privilege.
-
+////
 For more information, see xref:metadata-index-apis.adoc#search-readiness[Check search readiness].
 
 === Column alias APIs
@@ -75,7 +76,6 @@ Deletes all column aliases of the specified models for every locale, Org, and gr
 For more information, see xref:column-aliases-api.adoc[Column alias APIs].
 
 === Spotter ontology export and import APIs
-// SOURCE: SCAL-348142; exportOntology.md, importOntology.md (REST API reference)
 ThoughtSpot introduces two REST API v2.0 endpoints to move the Spotter ontology between environments, for example from development to production. The ontology is the knowledge that Spotter uses to answer questions: metrics, business definitions, answer plans, instructions, guardrails, and data guides.
 
 * `POST /api/rest/2.0/ai/ontology/export` +
@@ -86,9 +86,11 @@ Imports a YAML file, usually one that the export endpoint produced, and replaces
 These endpoints are for Orgs that use the ontology layer. Orgs that store Spotter memory use the xref:spotter-ai-memory-api.adoc[Spotter memory migration API], whose endpoints are deprecated in ThoughtSpot Cloud 27.1.0.cl. For more information, see xref:spotter-ontology-migration-api.adoc[Spotter ontology migration API].
 
 === Fetch SQL query API
-// SOURCE: fetch-sql-query.md (REST API reference)
-The `POST /api/rest/2.0/metadata/sql/fetch` endpoint returns the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer sent as Answer TML, or a search query on a data source (`LOGICAL_TABLE` with `query_string`). ThoughtSpot does not run the query. The top-level `runtime_filter`, `runtime_sort`, and `runtime_param_override` properties apply to saved Answers, Liveboards, and `LOGICAL_TABLE`, but not to `tml`.
+The `POST /api/rest/2.0/metadata/sql/fetch` endpoint returns the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer sent as Answer TML, or a search query on a data source (`LOGICAL_TABLE` with `query_string`).
 
+////
+ThoughtSpot does not run the query. The top-level `runtime_filter`, `runtime_sort`, and `runtime_param_override` properties apply to saved Answers, Liveboards, and `LOGICAL_TABLE`, but not to `tml`.
+////
 For more information, see xref:fetch-sql-query.adoc[Fetch SQL queries].
 
 === Orgs search API pagination [.version-badge.breaking]#Breaking#
@@ -101,6 +103,33 @@ The number of Orgs to return. The default value is `10` and the maximum is `1000
 
 If your application reads the complete list of Orgs, update it to page through the results. For more information, see xref:rest-api-v2-search.adoc#_search_orgs[Search Orgs].
 
+=== Metadata delete API
+The `POST /api/rest/2.0/metadata/delete` endpoint accepts the following optional request properties:
+
+* `delete_mode` +
+Valid values are `SOFT_DELETE` and `HARD_DELETE`. `SOFT_DELETE` moves the objects to the Recycle Bin, from where you can restore them. `HARD_DELETE` removes the objects permanently.
+* `delete_reason` +
+Specifies the reason for deleting a metadata object. The maximum length is 32 characters.
+
+=== Search data API response
+The `POST /api/rest/2.0/searchdata` endpoint accepts the optional `include_sql_query` request property. The default value is `false`. If you set it to `true`, the response returns the SQL query that ThoughtSpot generated for the search in the `sql_query` property of each item in `contents`.
+
+For more information, see xref:data-apis-v2.adoc#_sql_query_in_the_response[SQL query in the response].
+
+=== Last active time in user details
+The `last_active_time_in_millis` property in the following API responses returns the time of the last active session of the user, in milliseconds:
+
+* `GET /api/rest/2.0/auth/session/user`
+* `POST /api/rest/2.0/users/create`
+* `POST /api/rest/2.0/users/search`
+* `POST /api/rest/2.0/users/activate`
+
+=== Role privilege additions
+The `POST /api/rest/2.0/roles/search` endpoint returns the `CAN_CREATE_DATA_APP` privilege. The `privileges` property of the roles API requests also accepts this value. For more information, see xref:roles.adoc[Roles].
+
+=== Variable APIs
+The `POST /api/rest/2.0/template/variables/create` endpoint returns a `409` error if a variable with the same name already exists.
+The `POST /api/rest/2.0/template/variables/{identifier}/update` endpoint returns a `409` error if another variable already has the requested name.
 
 == Version 26.12.0.cl, December 2026
 
@@ -108,7 +137,7 @@ If your application reads the complete list of Orgs, update it to page through t
 The Spotter agent conversation APIs accept a new optional `spotter_experience_version` parameter.
 
 * `V1` (default) +
-For the Spotter conversation API experinece available before 26.12.0.cl. ThoughtSpot uses this value if you omit the parameter. It uses `conversation_settings`.
+For the Spotter conversation API experience available before 26.12.0.cl. ThoughtSpot uses this value if you omit the parameter. It uses `conversation_settings`.
 * `V2` +
 For the new Spotter experience, the same experience that powers the Liveboard side panel (New). A cluster administrator must set *Spotter 3 Liveboard experience* to *Liveboard side panel (New)*. Otherwise, the request returns a `400` error.
 
