@@ -102,8 +102,8 @@ Orgs are multi-tenant divisions of a ThoughtSpot cluster. If Orgs are enabled on
 
 The API operations on Orgs require the Org ID or name. Org ID is a numeric identifier that can only be retrieved via API. The Primary Org will always have an `id` property of `0` and other Org IDs are randomly assigned.
 
-=== List all Orgs
-The simplest request to `Orgs/search` is an empty body, which retrieves all Orgs in the system. Note that you need to send an empty object `{ }` in the body of the request:
+=== List Orgs
+The simplest request to `orgs/search` is an empty body, which retrieves the first page of Orgs in the system. Note that you need to send an empty object `{ }` in the body of the request:
 
 [source,JSON]
 ----
@@ -133,6 +133,42 @@ The response will be an array of Org header objects:
 ]
 ----
 
+=== Paginate results
+Use `record_offset` and `record_size` to page through Orgs.
+
+[cols="1,1,4", options="header"]
+|===
+|Parameter |Default |Description
+
+|`record_offset`
+|`0`
+|The starting record. Must be `0` or greater. A negative value returns an HTTP 400 error.
+
+|`record_size`
+|`10`
+|The number of Orgs to return. The maximum value is `1000`. A negative value, including `-1`, or a value greater than `1000` returns an HTTP 400 error. A value of `0` returns an empty page. There is no value that returns all Orgs in one request.
+|===
+
+To retrieve all Orgs, increase `record_offset` by `record_size` until a response contains fewer Orgs than `record_size`. For example, the first two requests with a page size of 1000 are:
+
+[source,JSON]
+----
+{
+  "record_size": 1000,
+  "record_offset": 0
+}
+----
+
+[source,JSON]
+----
+{
+  "record_size": 1000,
+  "record_offset": 1000
+}
+----
+
+Use a `record_size` of at least `1` when you loop through pages. With `0`, every response is empty and the offset never reaches the end.
+
 === Filter to specific Orgs
 A number of parameters that can be set to filter the response of `orgs/search`:
 
@@ -143,6 +179,8 @@ A number of parameters that can be set to filter the response of `orgs/search`:
 
 You can also use the `user_identifiers` array, which takes a set of usernames or user GUIDs and filters the results to Orgs that the users specified in the array belong to.
 
+Pagination applies after filtering. For example, `record_size: 10` with `status: ACTIVE` returns up to 10 active Orgs.
+
 The following is a request with several of the filter parameters in effect:
 
 [source,JSON]
@@ -151,7 +189,7 @@ The following is a request with several of the filter parameters in effect:
   "visibility": "SHOW",
   "status": "ACTIVE",
   "user_identifiers": [
-    "bryant.howell"
+    "UserA"
   ]
 }
 ----

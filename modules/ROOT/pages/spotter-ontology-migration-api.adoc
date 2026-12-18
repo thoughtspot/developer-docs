@@ -1,0 +1,330 @@
+= Spotter ontology migration API
+:toc: true
+:toclevels: 2
+
+:page-title: Spotter ontology migration API
+:page-pageid: spotter-ontology-migration
+:page-description: Use the ontology export and import REST API v2 endpoints to move the Spotter ontology across ThoughtSpot environments.
+:keywords: Spotter ontology, ontology migration, ontology export, ontology import, ontology layer, business definitions, guardrails, REST API
+
+// SOURCE: exportOntology.md, importOntology.md (REST API reference)
+Spotter ontology refers to the knowledge that Spotter uses to answer questions about your data, such as metrics, business definitions, instructions, and guardrails. It's a structured, machine-readable representation of your data domain, describing what exists, how things relate, and what rules govern them. Each item in the ontology is called an entity.
+
+ThoughtSpot provides the ontology export and import REST API endpoints to move the Spotter ontology between environments. You can use these endpoints to:
+
+* Move the validated ontology from a development environment to production.
+* Edit the ontology in a file and import it into another environment.
+
+[NOTE]
+====
+These API endpoints are available in ThoughtSpot Cloud 27.1.0.cl and later for Orgs that use the ontology layer. Orgs that still store Spotter memory use the xref:spotter-ai-memory-api.adoc#export-memory[exportMemory] and xref:spotter-ai-memory-api.adoc#import-memory[importMemory] APIs, which are deprecated from 27.1.0.cl.
+====
+
+== Ontology migration workflow
+To migrate the Spotter ontology from a source environment to a target environment:
+
+. <<export-ontology, Export the Spotter ontology from the source>> +
+Call `POST /api/rest/2.0/ai/ontology/export` with the models, Spotter analysts, or the Org-level ontology to export.
+. Edit the exported file as needed. +
+For information about the structure of the file, see <<ontology-file-format, File format>>.
+. <<import-ontology, Import the Spotter ontology into the target>> +
+Call `POST /api/rest/2.0/ai/ontology/import` with `dry_run` set to `true` to validate the file and preview the changes. Then call it again with `dry_run` set to `false` to apply them.
+
+=== Required permissions
+To use the Spotter ontology migration APIs, you need administration and Spotter privileges based on the type of object. You'll also need the **Manage Ontology access** permission to view and edit the ontology of every model, Spotter analyst, or Org that the export or import covers.
+
+* *Each model*: Edit access to the model together with the `CAN_MANAGE_SPOTTER` privilege. 
+* *Each Spotter analyst*: You created the analyst, someone shared it with you in `MODIFY` mode (the `share_mode` of the `shareAnalyst` API), you have the `ADMINISTRATION` privilege, or you have the `CAN_MANAGE_SPOTTER` privilege together with view access to the analyst.
+* *Org-level ontology or the whole Org*: The `ADMINISTRATION` privilege.
+
+Use a bearer token for the Org whose ontology you export or import. If you do not have the required permission, the export API returns a `403` error, and the import API returns an `ACCESS_DENIED` validation failure.
+
+[#export-ontology]
+== Exporting the Spotter ontology
+The `/api/rest/2.0/ai/ontology/export` API endpoint exports the ontology of the models, Spotter analysts, and the Org-level ontology that you select as a single YAML file. You can edit the file and import it into another environment.
+
+=== Request parameters
+Use any combination of the following parameters to select what to export. The API rejects a request that selects nothing, or whose selection includes no ontology entities, because the file would have nothing to import.
+
+[cols="2,4", options="header"]
+|===
+| Parameter | Description
+| `model_identifiers` +
+__Array of strings__
+| GUID or object ID of each model to export. Exports the entities that each model owns: those scoped to that model alone, or to several models that you all select.
+| `analyst_identifiers` +
+__Array of strings__
+| IDs of the Spotter analysts. Exports every entity that names only the selected analysts, including entities that also name models.
+| `include_analyst_models` +
+__Boolean__
+| When `true`, also selects every model that the selected analysts use.
+| `include_org_level_ontology` +
+__Boolean__
+| When `true`, also selects the Org-level ontology. The Org-level ontology names no model and no analyst, and applies to every question in the Org.
+| `export_all_org_ontology` +
+__Boolean__
+| When `true`, selects everything in the Org. Use it on its own, without the other parameters.
+|===
+
+The export includes all types of ontology entities. You cannot filter by type. The export does not include personal entities that users saved for themselves.
+
+=== Example request
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/ai/ontology/export' \
+  -H 'Accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "model_identifiers": [
+    "{MODEL_GUID}"
+  ],
+  "include_analyst_models": false,
+  "include_org_level_ontology": false,
+  "export_all_org_ontology": false
+}'
+----
+
+=== Response
+The API returns the following fields:
+
+`content`::
+The YAML file. You can pass it to the import API as is or after editing.
+
+`summary`::
+The ontology entities in the file, listed by owner. Each entry has a `scope` and an `exported_count`. The `scope` has a `type` (`DATA_MODEL`, `ANALYST`, or `ORG`) and the `identifiers` of the models or analysts. For `ORG`, the `identifiers` are empty. Every selected model and analyst has an entry, even if its count is 0. The Org has an entry when you select the Org-level ontology. With `export_all_org_ontology`, only owners that have ontology entities have an entry.
+
+`additional_model_identifiers` and `additional_analyst_identifiers`::
+The export leaves out entities that a selected model or analyst shares with models or analysts outside your selection, because importing the file would not replace them. These lists name the other models and analysts. To include those entities, add the models and analysts to your selection and export again. The lists are empty when the export leaves nothing out.
+
+For example:
+
+* A metric scoped to models M1 and M2 belongs to both. If you select only M1, the export leaves out the metric and lists M2 in `additional_model_identifiers`.
+* An instruction scoped to analysts A and B belongs to both. If you select only A, the export leaves out the instruction and lists B in `additional_analyst_identifiers`.
+* If you select analyst A and set `include_analyst_models`, the export also selects the models that A uses. A metric scoped to one of those models, M1, and to a model M3 that A does not use is left out, and the export lists M3.
+
+=== Example response
+
+[source,JSON]
+----
+{
+  "content": "selection: { models: [gtm] }\nmodels:\n  gtm: { guid: 3f1c0e2a-7b4d-4c1e-9a2f-5d6e7f8a9b0c, obj_id: gtm_model }\nentities:\n- id: ctx_2a7c11\n  type: BUSINESS_DEFINITION\n  title: Region\n  scope: { models: [gtm] }\n  definition: Region means sales territory, not billing country.\n- id: ctx_8f2a61\n  type: METRIC\n  title: ARR\n  scope: { models: [gtm] }\n  expression:\n    formula: sum ( [Contract Value] ) where [Recurring] = 'true'\n    columns: { gtm: [Contract Value, Recurring] }\n",
+  "summary": [
+    {
+      "scope": {
+        "type": "DATA_MODEL",
+        "identifiers": [
+          "3f1c0e2a-7b4d-4c1e-9a2f-5d6e7f8a9b0c"
+        ]
+      },
+      "exported_count": 2
+    }
+  ],
+  "additional_model_identifiers": [],
+  "additional_analyst_identifiers": []
+}
+----
+
+=== How the selection affects an import
+The file records its selection. When you import the file, ThoughtSpot replaces exactly the part of the ontology that the selection covers in the target, and nothing else:
+
+* With `include_analyst_models`, the file lists the models that the analysts use in the source. The import replaces the entities of those models, even if the analysts use other models in the target.
+* With `export_all_org_ontology`, the import replaces the whole ontology of the target Org, including entities on models and analysts that exist only in the target.
+
+The import keeps the entities that other analysts have on a selected model. The entities that a model owns also apply inside every analyst that uses the model, so replacing them changes the answers of those analysts too. The dry run lists these analysts.
+
+=== Export limits
+If the selection exceeds 10,000 entities or the file exceeds 10 MiB, the export fails instead of truncating the file. Select fewer models or analysts, and export again.
+
+=== Export error responses
+[cols="1,5", options="header"]
+|===
+| Code | Description
+| `400` | Bad request. The request selects nothing, combines `export_all_org_ontology` with other parameters, names an unknown model or analyst, selects no ontology entities, or exceeds the export limits. This error also occurs when the Org does not use the ontology layer.
+| `401` | Unauthorized. The authentication token is missing, expired, or invalid.
+| `403` | Forbidden. You do not have Spotter access, or you do not have permission to modify a selected model, analyst, the Org-level ontology, or the whole Org.
+| `500` | Unexpected error. Include the `incident_id_guid` from the error response when you contact support.
+|===
+
+[#import-ontology]
+== Importing the Spotter ontology
+The `/api/rest/2.0/ai/ontology/import` API endpoint imports a YAML file of the Spotter ontology into the current environment. The file is usually one that the export API produced. The import replaces the part of the ontology that the file's selection covers.
+
+[IMPORTANT]
+====
+An import fully replaces the part of the ontology that the file's selection covers. ThoughtSpot inserts the entities in the file with new IDs, and then deletes everything else that the selection covers. Before you set `dry_run` to `false`, run the import with `dry_run` set to `true` and review the result. A dry run validates the whole file and shows what the import would delete and insert, without writing anything.
+====
+
+=== Request parameters
+[cols="2,4", options="header"]
+|===
+| Parameter | Description
+| `content` +
+__String__
+| Required. The YAML file, typically the `content` that the export API returns, either as is or edited. The file names its own selection, so you do not need to provide other identifiers. The maximum file size is 10 MiB.
+| `dry_run` +
+__Boolean__
+| Required, with no default. Set it to `true` to validate the file and preview the changes. Set it to `false` to apply them.
+|===
+
+The import changes nothing outside the selection, except that an entity outside the selection can gain a relationship that the file lists.
+
+=== Example request
+
+[source,cURL]
+----
+curl -X POST \
+  --url 'https://{ThoughtSpot-Host}/api/rest/2.0/ai/ontology/import' \
+  -H 'Accept: application/json' \
+  -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer {AUTH_TOKEN}' \
+  --data-raw '{
+  "content": "{YAML_CONTENT}",
+  "dry_run": true
+}'
+----
+
+=== Response
+The API returns the following fields:
+
+`status`::
+The result of the import:
++
+* `SUCCESS`: The import succeeded. In a dry run, the preview is complete.
+* `VALIDATION_FAILED`: The file has problems, which `validation_failures` lists. ThoughtSpot writes nothing.
+* `FAILED`: A valid file caused a server error. For more information, see `diagnostics`.
+
+`summary`::
+For each owner, the number of entities that existed before the import (`existing_record_count`), and the number that the import deleted (`deleted_record_count`) and inserted (`inserted_record_count`). In a dry run, the counts are previews. The `scope` of each entry has a `type` (`DATA_MODEL`, `ANALYST`, or `ORG`) and the `identifiers` of the models or analysts. For `ORG`, the `identifiers` are empty. Every selected model and analyst has an entry. The Org has an entry when the file selects the Org-level ontology. When the file selects the whole Org, only owners that have ontology entities in this environment or in the file have an entry.
+
+`validation_failures`::
+Every problem in the file. Each entry has a `line_number`, `entity_key`, `field_name`, `reason`, and `message`, so you can fix the file in one pass.
+
+`diagnostics`::
+Warnings and failure causes, grouped by `sub_status` (`WARNING`, `FAILURE`, or `ROLLED_BACK`). Warnings include the following:
++
+* A selected model or analyst has no ontology entities after the import.
+* The import deletes the entities of an analyst on a model that the file does not name.
+* Analysts outside the selection give different answers because the entities of a replaced model change.
+* References or relationships from entities outside the import to the replaced part of the ontology break, because the entities that they point to get new IDs.
+
+`operation_id`::
+Include this ID when you contact support.
+
+=== Example response
+
+[source,JSON]
+----
+{
+  "status": "SUCCESS",
+  "summary": [
+    {
+      "scope": {
+        "type": "DATA_MODEL",
+        "identifiers": [
+          "3f1c0e2a-7b4d-4c1e-9a2f-5d6e7f8a9b0c"
+        ]
+      },
+      "existing_record_count": 4,
+      "deleted_record_count": 4,
+      "inserted_record_count": 2
+    }
+  ],
+  "validation_failures": [],
+  "diagnostics": [],
+  "operation_id": "66666666-6666-6666-6666-666666666666"
+}
+----
+
+=== What an import replaces
+Only the selection in the file determines what the import replaces. The entities in the file do not widen or narrow the selection. Each entity belongs to exactly one owner, which depends on the models and analysts that the `scope` of the entity names:
+
+. An entity that names analysts belongs to those analysts.
+. Otherwise, an entity that names models belongs to those models.
+. Otherwise, the entity is part of the Org-level ontology.
+
+The import replaces an entity when the selection includes every part of the entity's owner. For example, a file that selects analyst A and model M1 replaces the entities that M1 owns and all entities of A, including the entities of A on models that the file does not name. The import keeps the entities of analyst B on M1, and entities that also name an unselected model or analyst.
+
+[#ontology-file-format]
+=== File format
+The file is YAML with a `selection`, the `models` and `analysts` that the file refers to by alias, and its `entities`. For example:
+
+[source,yaml]
+----
+selection: { models: [gtm], analysts: [sales] }
+models:
+  gtm: { guid: 3f1c0e2a-…, obj_id: gtm_model }    # used to find the model; not stored
+analysts:
+  sales: { id: 9b7d41c0-…, name: Sales analyst }  # used to find the analyst; not stored
+entities:
+- id: ctx_2a7c11                                 # a key within this file; not stored
+  type: BUSINESS_DEFINITION
+  title: Region
+  scope: { models: [gtm] }
+  definition: Region means sales territory, not billing country.
+- id: ctx_51c3d0
+  type: NON_SEMANTIC_INSTRUCTION
+  title: Answer format
+  scope: { analysts: [sales] }
+  instruction: Lead with a short table, then one sentence.
+----
+
+The identifiers in the file are for reference only. ThoughtSpot does not store them as written:
+
+* Entity `id` values are keys within the file. References and relationships use them to point at each other. The target environment gives every entity a new ID.
+* The aliases, such as `gtm` and `sales`, only link the scope of each entity to the `models` and `analysts` entries.
+* ThoughtSpot uses the `guid`, `obj_id`, `id`, and `name` values under `models` and `analysts` only to find each model and analyst in the target. It finds models by `obj_id` first and then by GUID, and analysts by ID first and then by name. The stored entities point to the models and analysts of the target.
+
+=== Validations
+ThoughtSpot validates the whole file before it writes anything. This applies to a dry run and to a real import. If validation fails, ThoughtSpot writes nothing and returns all failures together. Each failure has one of the following reasons:
+
+[cols="2,5", options="header"]
+|===
+| Reason | Meaning
+| `SCHEMA` | The YAML is invalid, or the file has an unknown field or an invalid value.
+| `VALIDATION` | A required field is missing, a key is duplicated, the file has no entities, or the file exceeds a limit.
+| `CHAR_LIMIT` | A field exceeds its character limit.
+| `CHAR_BUDGET` | The combined length of the non-semantic instructions of a scope, or of its guardrails, exceeds the character budget.
+| `SCOPE` | An entity is outside the selection in the file, is a personal entity, or names a model that its analyst does not use.
+| `UNRESOLVED_SOURCE` | ThoughtSpot cannot find a model or analyst in this environment.
+| `UNRESOLVED_COLUMN` | ThoughtSpot cannot find a column by name in its model.
+| `UNRESOLVED_REFERENCE` | A reference or relationship names an entity key that is not in the file.
+| `INVALID_RELATIONSHIP` | A relationship is not allowed between those types of entities, forms a loop, or is part of a chain that is more than 10 levels deep.
+| `ACCESS_DENIED` | You do not have permission to modify a model, analyst, or Org that the file covers.
+|===
+
+=== Import limits
+[cols="3,2,3", options="header"]
+|===
+| Limit | Value | Failure when exceeded
+| File size | 10 MiB | A `400` error, before ThoughtSpot validates the file
+| Entities per file | 10,000 | `VALIDATION`
+| Title of an entity | 120 characters | `CHAR_LIMIT`
+| Any other text field of an entity | 4,000 characters | `CHAR_LIMIT`
+| `NON_SEMANTIC_INSTRUCTION` entities of one scope, combined | 2,000 characters | `CHAR_BUDGET`
+| `GUARDRAIL` entities of one scope, combined | 2,000 characters | `CHAR_BUDGET`
+| Depth of a chain of relationships | 10 | `INVALID_RELATIONSHIP`
+|===
+
+A `DATA_GUIDE` entity must also name at least one model and no analyst. Otherwise, it fails with `SCOPE`.
+
+=== Import error responses
+Problems in the file do not cause HTTP errors. The API returns `200` with the `VALIDATION_FAILED` status, and `validation_failures` has the details.
+
+[cols="1,5", options="header"]
+|===
+| Code | Description
+| `400` | Bad request. `dry_run` is missing, the file is larger than 10 MiB, or the Org does not use the ontology layer.
+| `401` | Unauthorized. The authentication token is missing, expired, or invalid.
+| `403` | Forbidden. You do not have Spotter access.
+| `500` | Unexpected error. Include the `incident_id_guid` from the error response when you contact support.
+|===
+
+== Additional resources
+
+* xref:spotter-ai-memory-api.adoc[Spotter memory migration API]
+* xref:rest-api-v2-reference.adoc[REST API v2.0 reference]
+* +++<a href="{{navprefix}}/restV2-playground?apiResourceId=http%2Fapi-endpoints%2Fai%2Fexport-ontology">REST API Playground - Export ontology endpoint</a>+++
+* +++<a href="{{navprefix}}/restV2-playground?apiResourceId=http%2Fapi-endpoints%2Fai%2Fimport-ontology">REST API Playground - Import ontology endpoint</a>+++
