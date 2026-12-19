@@ -13,6 +13,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { Seo } from '../Seo';
 import { queryStringParser, isPublicSite } from '../../utils/app-utils';
 import { useRadianceTheme } from '../../utils/radiance';
+import { EmbedConfig, getEmbedConfig } from '../../utils/embed-config';
 import { passThroughHandler, fetchChild, getPageIdFromHref } from '../../utils/doc-utils';
 import Header from '../Header';
 import SecondaryHeader, { DocCategory, CATEGORY_PAGEIDS, CATEGORY_NAV_ID } from '../SecondaryHeader';
@@ -22,6 +23,7 @@ import Document from '../Document';
 import Search from '../Search';
 import '../../assets/styles/index.scss';
 import '../../assets/styles/radiance-home.css';
+import '../../assets/styles/top-navbar.scss';
 import { getAlgoliaIndex } from '../../configs/algolia-search-config';
 import RenderPlayGround from './playGround/RESTAPI';
 import GraphQLPlayGround from './playGround/GraphQL';
@@ -42,6 +44,7 @@ import {
     CUSTOM_PAGE_ID,
     BUILD_ENVS,
     VERSION_DROPDOWN,
+    DOC_HOST_EVENTS,
 } from '../../configs/doc-configs';
 import {
     LEFT_NAV_WIDTH_DESKTOP,
@@ -138,6 +141,13 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
     });
     const [isDarkMode, setDarkMode] = useState<boolean>(() => {
         if (typeof window === 'undefined') return false;
+        if (!isPublicSite(location.search)) {
+            const { isDarkMode: hostDarkMode } = getEmbedConfig();
+            if (hostDarkMode !== null) return hostDarkMode;
+            const storedChoice = localStorage.getItem('themeMode');
+            if (storedChoice) return storedChoice === 'dark';
+            return false;
+        }
         // URL param takes highest priority (set by embedding product to pass its theme).
         const urlParams = new URLSearchParams(window.location.search);
         const darkModeParam = urlParams.get('isDarkMode');
@@ -145,12 +155,6 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
             const isDark = darkModeParam === 'true';
             localStorage.setItem('themeMode', isDark ? 'dark' : 'light');
             return isDark;
-        }
-        // In-product (embedded) presentation always uses light mode — product UI has no theme toggle.
-        if (!isPublicSite(location.search)){
-            const explicitChoice = localStorage.getItem('themeMode');
-            if (explicitChoice) return explicitChoice === 'dark';
-            return false;
         }
         /* themeMode is only written when the user explicitly clicks the toggle.
            If absent, follow OS preference fresh every load. */
@@ -219,6 +223,15 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
     const isIframeMode =
         typeof window !== 'undefined' &&
         new URLSearchParams(location.search).get('_iframe') === '1';
+
+    const [embedConfig, setEmbedConfig] = useState<EmbedConfig>(getEmbedConfig);
+    const isTopNavbar = !isPublicSiteOpen && embedConfig.isTopNavbar;
+    const hideSpotterCode = !isPublicSiteOpen && embedConfig.hideSpotterCode;
+
+    useEffect(() => {
+        if (isPublicSiteOpen || embedConfig.isDarkMode === null) return;
+        setDarkMode(embedConfig.isDarkMode);
+    }, [embedConfig.isDarkMode, isPublicSiteOpen]);
 
     // The walkthroughs overview is a card-grid landing page (like home) — no
     // in-page nav to browse, so skip the left sidebar entirely and let the
@@ -432,6 +445,13 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
     // Listen for messages from the iframe
     useEffect(() => {
         const handleMessage = (e) => {
+            if (
+                e.data?.type === DOC_HOST_EVENTS.UPDATE_EMBED_CONFIG &&
+                e.data?.data
+            ) {
+                setEmbedConfig(e.data.data);
+                return;
+            }
             if (e.data?.params || e.data?.subsection) {
                 console.log('Iframe message:', e.data);
 
@@ -628,7 +648,7 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
                 <div className="leftNavContainer">
                     <LeftSidebar
                         backLink={getParentBackButtonLink()}
-                        navTitle={navTitle}
+                        navTitle={isTopNavbar ? docTitle : navTitle}
                         navContent={activeNavContent}
                         docWidth={width}
                         location={location}
@@ -737,7 +757,11 @@ if (isVersionedIframe) {
     };
 
     const getWrapperClassName = () => {
-        return isEmbeddedContext() ? 'embedded-mode' : '';
+        const classNames: string[] = [];
+        if (isEmbeddedContext()) classNames.push('embedded-mode');
+        if (isTopNavbar) classNames.push('top-navbar-mode');
+        if (hideSpotterCode) classNames.push('hide-spotter-code');
+        return classNames.join(' ');
     };
 
     const getCloudLatestVersion = () => {
@@ -889,6 +913,14 @@ if (isVersionedIframe) {
                             leftNavOpen={leftNavOpen}
                             setLeftNavOpen={setLeftNavOpen}
                             isVersionedIframe={isVersionedIframe}
+                        />
+                    ) : isTopNavbar ? (
+                        <SecondaryHeader
+                            activeCategory={activeCategory}
+                            onCategoryChange={setActiveCategory}
+                            location={location}
+                            leftNavOpen={leftNavOpen}
+                            setLeftNavOpen={setLeftNavOpen}
                         />
                     ) : !isVersionedIframe && !isMaxMobileResolution && (
                         // In-product presentation has no tabs — show just the nav
