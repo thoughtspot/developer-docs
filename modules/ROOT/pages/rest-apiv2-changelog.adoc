@@ -8,11 +8,11 @@
 
 This changelog lists the features and enhancements introduced in REST API v2.0. For information about new features and enhancements available for embedded analytics, see xref:whats-new.adoc[What's New].
 
-////
 == Version 27.1.0.cl, January 2027
 
-=== Spotter API endpoints deprecated
-The following endpoints are [.version-badge.deprecated]#Deprecated#. They continue to work until the end of support in July 2027.
+[#spotter-api-deprecation]
+=== Deprecation of Spotter legacy API endpoints [.version-badge.deprecated]#Deprecated#
+The following endpoints are deprecated in 27.1.0.cl and later releases. These endpoints continue to work until the end of support in July 2027.
 
 * `GET /api/rest/2.0/ai/agent/conversations/{conversation_identifier}/answers/{answer_identifier}/details`
 * `GET /api/rest/2.0/ai/agent/conversations/{conversation_identifier}/get-share-info`
@@ -25,8 +25,109 @@ The following endpoints are [.version-badge.deprecated]#Deprecated#. They contin
 * `POST /api/rest/2.0/ai/data-source-suggestions`
 * `POST /api/rest/2.0/ai/relevant-questions/`
 
-For the replacement for each endpoint, see xref:deprecated-features.adoc#spotterApiEndpoints[Spotter REST API endpoints deprecation].
+For the replacement option for each endpoint, see xref:deprecated-features.adoc#spotterApiEndpoints[Deprecation of Spotter legacy API endpoints].
+
+=== Manual translation template export API
+The `POST /api/rest/2.0/localizations/manual-translation/template/export` endpoint exports a CSV template of the translatable strings of one or more Liveboards. Translate the strings in the template, and then upload the completed file with the `POST /api/rest/2.0/localizations/manual-translation/import` endpoint.
+
+For more information, see xref:manual-translation.adoc#export-translation-template[Export a translation template].
+
+=== Build metadata index API
+The `POST /api/rest/2.0/metadata/{logical_table_identifier}/build-index` endpoint triggers a rebuild of the search index of a logical table, such as a table or view. Use it after you load new data into a table, so that the new column values become searchable without waiting for the next scheduled indexing run.
+
 ////
+* `logical_table_identifier` accepts the GUID, name, or custom object ID of the logical table.
+* The request is non-blocking. A `204` response means that ThoughtSpot queued the reindex request, not that indexing has finished.
+* The endpoint reindexes a table that has been indexed at least once. A table that has not been indexed yet is picked up by the next scheduled indexing run.
+* The endpoint requires edit access to the logical table, or the `ADMINISTRATION` or `ORG_ADMINISTRATION` privilege. Reindexing a table in another Org requires cluster administrator privileges.
+////
+For more information, see xref:metadata-index-apis.adoc#build-index[Rebuild the search index of a table].
+
+=== Metadata search readiness API
+The `GET /api/rest/2.0/metadata/{guid}/search-readiness` endpoint checks whether the latest version of a metadata object is available in Search. After you create or update a Table, Model, user, or group, Search indexes the change asynchronously, so the object may not appear in search results right away. Poll this endpoint until the object is ready, for example before you run a search query on a Model that you imported with TML.
+
+////
+* The `guid` path parameter takes the GUID of the object. ThoughtSpot detects the object type automatically. The supported types are Tables and Models (`LOGICAL_TABLE`), users (`USER`), and user groups (`USER_GROUP`).
+* The `state` property in the response is one of the following:
+** `OBJECT_READY`: The latest version of the object is available in Search.
+** `OBJECT_NOT_READY`: The object exists, but Search has not indexed its latest version yet. Retry after a short interval.
+** `TYPE_NOT_SUPPORTED`: The object exists, but ThoughtSpot cannot check its type.
+** `OBJECT_NOT_VALID`: The `guid` value is not a valid GUID, or no object with that GUID exists.
+* The response also returns `object_version`, the metadata version at which the object was last written, and `indexed_version`, the latest metadata version that Search has indexed. The object is ready when `indexed_version` is greater than or equal to `object_version`.
+////
+For more information, see xref:metadata-index-apis.adoc#search-readiness[Check search readiness].
+
+=== Column alias APIs
+ThoughtSpot introduces the following REST API v2.0 endpoints to manage the column aliases of a Model. Column aliases set the column name and description that users see, per locale and optionally per Org and group, without changing the Model.
+
+* `POST /api/rest/2.0/metadata/column-aliases/import` +
+Imports column aliases from a CSV file sent as `multipart/form-data`.
+* `POST /api/rest/2.0/metadata/column-aliases/export` +
+Exports the column aliases of a model as a CSV file in the format that the import accepts.
+* `POST /api/rest/2.0/metadata/column-aliases/delete` +
+Deletes all column aliases of the specified models for every locale, Org, and group. This operation cannot be undone. To keep a copy, export the column aliases first.
+
+For more information, see xref:column-aliases-api.adoc[Column alias APIs].
+
+=== Spotter ontology export and import APIs
+ThoughtSpot introduces two REST API v2.0 endpoints to move the Spotter ontology between environments, for example from development to production. The ontology is the knowledge that Spotter uses to answer questions: metrics, business definitions, answer plans, instructions, guardrails, and data guides.
+
+* `POST /api/rest/2.0/ai/ontology/export` +
+Exports the ontology of the models, Spotter analysts, and Org-level ontology that you select, or of the whole Org, as a single YAML file.
+* `POST /api/rest/2.0/ai/ontology/import` +
+Imports a YAML file, usually one that the export endpoint produced, and replaces the part of the ontology that the file's selection covers.
+
+These endpoints are for Orgs that use the ontology layer. Orgs that store Spotter memory use the xref:spotter-ai-memory-api.adoc[Spotter memory migration API], whose endpoints are deprecated in ThoughtSpot Cloud 27.1.0.cl. For more information, see xref:spotter-ontology-migration-api.adoc[Spotter ontology migration API].
+
+=== Fetch SQL query API
+The `POST /api/rest/2.0/metadata/sql/fetch` endpoint returns the SQL query of a saved Answer, a saved Liveboard, an unsaved Answer sent as Answer TML, or a search query on a data source (`LOGICAL_TABLE` with `query_string`).
+
+////
+ThoughtSpot does not run the query. The top-level `runtime_filter`, `runtime_sort`, and `runtime_param_override` properties apply to saved Answers, Liveboards, and `LOGICAL_TABLE`, but not to `tml`.
+////
+For more information, see xref:fetch-sql-query.adoc[Fetch SQL queries].
+
+=== Orgs search API pagination [.version-badge.breaking]#Breaking#
+The `POST /api/rest/2.0/orgs/search` endpoint returns paginated results. In earlier releases, the API returned all matching Orgs.
+
+* `record_offset` +
+The starting record number. The default value is `0`. A negative value returns a `400` error.
+* `record_size` +
+The number of Orgs to return. The default value is `10` and the maximum is `1000`. A negative value or a value greater than `1000` returns a `400` error. A value of `0` returns no Orgs.
+
+If your application reads the complete list of Orgs, update it to page through the results. For more information, see xref:rest-api-v2-search.adoc#_search_orgs[Search Orgs].
+
+=== Metadata delete API
+The `POST /api/rest/2.0/metadata/delete` endpoint accepts the following optional request properties:
+
+* `delete_mode` +
+Valid values are `SOFT_DELETE` and `HARD_DELETE`. `SOFT_DELETE` moves the objects to the Recycle Bin, from where you can restore them. `HARD_DELETE` removes the objects permanently.
+* `delete_reason` +
+Specifies the reason for deleting a metadata object. The maximum length is 32 characters.
+
+=== Search data API response
+The `POST /api/rest/2.0/searchdata` endpoint accepts the optional `include_sql_query` request property. The default value is `false`. If you set it to `true`, the response returns the SQL query that ThoughtSpot generated for the search in the `sql_query` property of each item in `contents`.
+
+For more information, see xref:data-apis-v2.adoc#_sql_query_in_the_response[SQL query in the response].
+
+=== Last active time in user details
+The `last_active_time_in_millis` property in the following API responses returns the time of the last active session of the user, in milliseconds:
+
+* `GET /api/rest/2.0/auth/session/user`
+* `POST /api/rest/2.0/users/create`
+* `POST /api/rest/2.0/users/search`
+* `POST /api/rest/2.0/users/activate`
+
+=== Role privilege additions
+The `POST /api/rest/2.0/roles/search` endpoint returns the `CAN_CREATE_DATA_APP` privilege. The `privileges` property of the roles API requests also accepts this value. For more information, see xref:roles.adoc[Roles].
+
+=== Variable APIs
+The following endpoints return a `409` error if the variable name is already in use:
+
+* `POST /api/rest/2.0/template/variables/create` +
+Returns the error if a variable with the same name already exists.
+* `POST /api/rest/2.0/template/variables/{identifier}/update` +
+Returns the error if another variable already has the requested name.
 
 == Version 26.12.0.cl, December 2026
 
@@ -356,8 +457,8 @@ For more information, see xref:spotter-agent-sharing-apis.adoc[Sharing Spotter c
 The `POST /api/rest/2.0/metadata/search` API response now includes the `isSparklineEnabled` parameter in the `AnswerSpecHeader` object for KPI chart type answers. This boolean parameter indicates whether the sparkline trend line is enabled for the KPI visualization.
 
 ////
-=== Outline Encoding for Muze charts
-Developers building custom charts with Muze can now bind a data field to `encoding.outline` to produce ordinal color palettes (for categorical fields) or continuous gradient ramps (for measures), with full legend rendering and legend-to-mark interaction.
+=== Outline Encoding for charts from Charts Studio
+Developers building custom charts with Charts Studio can now bind a data field to `encoding.outline` to produce ordinal color palettes (for categorical fields) or continuous gradient ramps (for measures), with full legend rendering and legend-to-mark interaction.
 
 The static `outline` config (`{ fill, color, width, dash }`) remains fully backward compatible. Supported mark types: Point, Bar, Arc.
 ////
