@@ -8,7 +8,7 @@
 :page-description: Refer to this guide to learn which MCP tools are supported, input parameters used for tool calls, and the response format.
 
 Analysis, dashboard creation, and model building each follow the same pattern, **start the work** → **poll for updates** until it finishes.
-The analysis workflow is **create a session** → **send a message** → **poll for updates**. The `search_objects` and `get_data` tools are independent of these workflows and can be called at any time.
+The analysis workflow is **create a session** → **send a message** → **poll for updates**. The `search_objects` and `get_data` tools are independent of these workflows and can be called at any time. To fetch the rows of an unsaved answer that Spotter generated in an analysis session, call `get_data` after `get_session_updates` returns the answer.
 
 * <<create_analysis_session,create_analysis_session>> +
 Start an analytical session.
@@ -25,7 +25,7 @@ Poll a dashboard task that is still running.
 * <<search_objects,search_objects>> +
 Search for existing ThoughtSpot content by name or description.
 * <<get_data,get_data>> +
-Fetch the columns and rows of a saved Answer or Liveboard.
+Fetch the columns and rows of a saved Answer or Liveboard, or of a temporary, unsaved answer from a Spotter session.
 * <<create_model_session,create_model_session>> +
 Start a session to build or edit a data model.
 * <<send_model_message,send_model_message>> +
@@ -92,7 +92,6 @@ call_mcp_tool(
 ----
 
 * `analytical_session_id`: Session ID. Pass this to `send_session_message` and `get_session_updates`.
-
 * Always capture the returned `analytical_session_id`. It is required for all subsequent calls.
 
 [#send_session_message]
@@ -332,7 +331,7 @@ Each item in the `session_updates` list is a `session_update` object. The `type`
 |`text`|__String__|The text content of the message. Present only when `type` is `"step_notification"`, `"text_chunk"`, or `"text"`. For `"text_chunk"` updates, concatenate all chunks to form the complete message. For `"text"` updates, the value is already the complete message.
 |`"answer"`|Populates `answer_title`, `answer_query`, `answer_data_source_id`, `iframe_url` fields. A data visualization result with a title, the underlying query, and an embeddable URL.
 |`is_thinking`|__Boolean__|`true` for intermediate reasoning (`step_notification` updates and thinking `text_chunk` updates). `false` for the final narration (`text_chunk` and `text` updates) and the answer.
-|`answer_id`|__String__|Identifier of the answer. Present only when `type` is `"answer"`. Pass it as is to `create_dashboard`.
+|`answer_id`|__String__|Identifier of the answer. Present only when `type` is `"answer"`. Pass it as is to `create_dashboard`. To fetch the rows of the answer, pass it as is to `get_data` as `object_id`, with `object_type` set to `ANALYTICS_AGENT_ANSWER`.
 |`answer_title`|__String__|A human-readable title describing what the answer shows. Present only when `type` is `"answer"`.
 |`answer_data_source_id`|__String__|GUID of the data source used to generate the answer. Present only when `type` is `"answer"`.
 |`answer_query`|__String__|The search query ThoughtSpot used to generate the answer. Present only when `type` is `"answer"`. Useful for explaining to users what data was queried or for diagnosing unexpected results.
@@ -965,11 +964,13 @@ if (response.next_cursor) {
 
 [#get_data]
 == get_data
-Fetch the columns and rows of a saved Answer or Liveboard by its GUID. Use this tool when a user wants to explain, describe, summarize, or analyze what an existing object shows.
+Fetch the columns and rows of a saved Answer or Liveboard by its GUID, or of a temporary, unsaved answer that Spotter generated in an analysis session by its `answer_id`. Use this tool when a user wants to explain, describe, summarize, or analyze what an existing object or a Spotter answer shows.
 
-The tool runs the object's saved query, with its existing filters and columns unchanged, against current data. The rows reflect the latest data and can differ from what the object showed when it was saved. An Answer returns a single tabular result. A Liveboard returns one tabular result for each visualization.
+For a saved Answer or Liveboard, the tool runs the object's saved query, with its existing filters and columns unchanged, against current data. The rows reflect the latest data and can differ from what the object showed when it was saved. An Answer returns a single tabular result. A Liveboard returns one tabular result for each visualization.
 
 Typically, you call `search_objects` first, and pass the `object_id` of a result as `object_id` and its `type` as `object_type` to `get_data`.
+
+To fetch the data of a temporary, unsaved answer that Spotter generated in an analysis session, pass the `answer_id` from the `answer` update that `get_session_updates` returned as `object_id`, and set `object_type` to `ANALYTICS_AGENT_ANSWER`. The answer does not need to be saved in ThoughtSpot. Use this option when you need the rows behind a Spotter answer, for example to create your own chart, reshape the results, or combine them with other data.
 
 [IMPORTANT]
 ====
@@ -984,15 +985,15 @@ The `get_data` tool is available only to users who have the privilege to downloa
 
 |`object_id` +
 __Required__
-|GUID of the Answer or Liveboard, typically the `object_id` from a `search_objects` result. For a Liveboard visualization, pass the GUID of the parent Liveboard.
+|GUID of the Answer or Liveboard, typically the `object_id` from a `search_objects` result. For a Liveboard visualization, pass the GUID of the parent Liveboard. For a temporary, unsaved answer from a Spotter session, pass the `answer_id` from `get_session_updates` as is.
 
 |`object_type` +
 __Required__
-|Type of the object: `ANSWER`, `LIVEBOARD`, or `LIVEBOARD_VIZ`. Pass the `type` from the `search_objects` result as is. The `WORKSHEET` type is not supported.
+|Type of the object: `ANSWER`, `LIVEBOARD`, `LIVEBOARD_VIZ`, or `ANALYTICS_AGENT_ANSWER`. For a saved object, pass the `type` from the `search_objects` result as is. For a temporary, unsaved answer from a Spotter session, pass `ANALYTICS_AGENT_ANSWER`. The `WORKSHEET` type is not supported.
 
 |`visualization_ids` +
 __Optional__
-|Array of visualization GUIDs on a Liveboard. Required when `object_type` is `LIVEBOARD_VIZ`, otherwise the request is rejected. Each entry must be a visualization GUID, such as the `visualization_id` from `search_objects` or the `viz_id` from an earlier `get_data` result, not a name. If you omit it for a Liveboard, the tool returns as many of the visualizations as fit within the time limit. Ignored for standalone Answers.
+|Array of visualization GUIDs on a Liveboard. Required when `object_type` is `LIVEBOARD_VIZ`, otherwise the request is rejected. Each entry must be a visualization GUID, such as the `visualization_id` from `search_objects` or the `viz_id` from an earlier `get_data` result, not a name. If you omit it for a Liveboard, the tool returns as many of the visualizations as fit within the time limit. Ignored for standalone Answers and for answers from a Spotter session.
 
 |`max_rows` +
 __Optional__
@@ -1022,6 +1023,32 @@ call_mcp_tool(
         "object_type": "LIVEBOARD_VIZ",  # The type from the search_objects result.
         "visualization_ids": ["473f787a-bf3f-4366-a58e-4905a1329017"],  # The visualization_id from search_objects.
         "max_rows": 3,  # Optional. Defaults to 25.
+    },
+)
+----
+--
+
+To fetch the rows of a temporary, unsaved answer from a Spotter session:
+
+[div tabbed-code]
+--
+[source,javascript]
+----
+const data = await callMCPTool("get_data", {
+    object_id: "{\"session_id\":\"1a3d...\",\"gen_no\":2}", // The answer_id from an answer update in get_session_updates, passed as is.
+    object_type: "ANALYTICS_AGENT_ANSWER", // Required for answers from a Spotter session.
+    max_rows: 25 // Optional. Defaults to 25.
+});
+----
+
+[source,python]
+----
+call_mcp_tool(
+    "get_data",
+    {
+        "object_id": '{"session_id":"1a3d...","gen_no":2}',  # The answer_id from an answer update in get_session_updates, passed as is.
+        "object_type": "ANALYTICS_AGENT_ANSWER",  # Required for answers from a Spotter session.
+        "max_rows": 25,  # Optional. Defaults to 25.
     },
 )
 ----
@@ -1074,6 +1101,8 @@ call_mcp_tool(
 |`sampling_ratio`|Number
 |A value from 0 to 1. A value of `1` means that the complete result set was returned and was not sampled.
 |====
+
+For a temporary, unsaved answer from a Spotter session, the response has the same structure as for a standalone Answer. The `data` array contains one entry.
 
 === Liveboard time limit
 Liveboard fetches are time-bound. A call returns as many visualizations as it can fetch within the time limit. A typical call handles about 25 visualizations. Not every requested visualization is guaranteed to come back, even when you pass `visualization_ids`. If a visualization that you need is missing from the result, request it by GUID in a follow-up call.
