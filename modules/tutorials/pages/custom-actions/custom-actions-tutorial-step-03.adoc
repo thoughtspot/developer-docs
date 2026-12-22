@@ -33,7 +33,7 @@ function describePoint(point) {
 async function flagToTeam(data) {
   const point = data.contextMenuPoints?.clickedPoint;
 
-  await fetch('/api/flags', {
+  const response = await fetch('/api/flags', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -41,11 +41,17 @@ async function flagToTeam(data) {
       point: describePoint(point),
     }),
   });
+  if (!response.ok) {
+    throw new Error(`Flag failed with status ${response.status}`);
+  }
 }
 
 liveboardEmbed.on(EmbedEvent.CustomAction, (payload) => {
   if (payload.data.id !== 'flag-to-team') return;
-  flagToTeam(payload.data);
+  flagToTeam(payload.data).catch((err) => {
+    console.error(err);
+    // Let the host know the flag wasn't sent, for example with a toast message.
+  });
 });
 ----
 
@@ -73,10 +79,16 @@ menu custom action payload on a Liveboard visualization."
 [#backend]
 == Backend: forward the flag to the team's Slack channel
 
-The backend takes the host's identity from the portal session, not from the browser, so nobody can post to the channel or flag a point in someone else's name.
+The backend takes the host's identity from the portal session, not from the browser, so nobody can post to the channel or flag a point in someone else's name. The chart and point text still come from the browser, so the backend escapes them before posting, which stops anyone from adding Slack mentions such as `<!channel>` or links to the message.
+
+This example uses Express on Node.js 18 or later, for the built-in `fetch`, with the `express.json()` middleware to parse request bodies. `requireLogin` stands in for your portal's own authentication middleware, which sets `req.user`.
 
 [source,javascript]
 ----
+// Escape Slack control characters in text that comes from the browser.
+const escapeSlack = (text) =>
+  String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 app.post('/api/flags', requireLogin, async (req, res) => {
   const { chart, point } = req.body;
   const flaggedBy = req.user.email; // from the portal session
@@ -85,7 +97,7 @@ app.post('/api/flags', requireLogin, async (req, res) => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      text: `${flaggedBy} flagged a point on *${chart}*: ${point}`,
+      text: `${flaggedBy} flagged a point on *${escapeSlack(chart)}*: ${escapeSlack(point)}`,
     }),
   });
   if (!r.ok) return res.sendStatus(502);
@@ -94,11 +106,11 @@ app.post('/api/flags', requireLogin, async (req, res) => {
 });
 ----
 
-When a host flags a point, the channel gets a message like this:
+When a host flags a point, the channel gets a message like this, with the chart name in bold:
 
 [source,text]
 ----
-jane@spotstay.com flagged a point on *Bookings by month*: Month = Aug 2026, Bookings = 412
+jane@spotstay.com flagged a point on Bookings by month: Month = Aug 2026, Bookings = 412
 ----
 
 [#test]
