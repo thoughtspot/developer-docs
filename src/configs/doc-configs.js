@@ -150,7 +150,7 @@ module.exports = {
                 'timezone-aware-filtering', 'style-customization-apis',
                 'manual-translation-api',
                 'feature-management', 'input-table-api', 'link-customization-api', 'version-control-v2-api',
-                'column-aliases-api', 'metadata-index-apis', 'fetch-sql-query', 'spotter-ontology-migration',
+                'column-aliases-api', 'metadata-index-apis', 'fetch-sql-query',
                 'webhooks-rest-api', 'rest-v2-changelog', 'rest-v1-changelog',
             ],
         },
