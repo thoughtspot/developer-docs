@@ -61,7 +61,7 @@ module.exports = {
         },
         {
             label: '26.12.0.cl',
-            link: ' ',
+            link: '26.12.0.cl',
             subLabel: 'Cloud',
             iframeUrl: 'https://developer-docs-26-12-0-cl.vercel.app/docs/',
         },
