@@ -190,16 +190,28 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
         return allHtmls.flatMap((html) => fetchChild(html));
     }, [processedNavMap]);
 
+    // True when loaded inside a VersionIframe's nested <iframe> (its src carries ?_iframe=1).
+    // This is body content only — the outer wrapper page owns the chrome (Header/SecondaryHeader),
+    // so the nested content must never render its own copy.
+    const isIframeMode =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(location.search).get('_iframe') === '1';
+
+    // A versioned page nested in the standalone site's VersionIframe is always the standalone
+    // presentation, but window.self !== window.top makes isPublicSite() report false there. Without
+    // this, the nested page would fall back to the in-product nav (no Quickstarts, different groups).
+    const useStandaloneNav = isPublicSiteOpen || isIframeMode;
+
     // Pick the right sidebar content for the active category.
     // In-product (embedded) presentation has no category tabs — always show the merged nav.
     const activeNavContent = React.useMemo(() => {
-        if (!isPublicSiteOpen) {
+        if (!useStandaloneNav) {
             return processedNavMap[IN_PRODUCT_NAV_KEY] || navContent;
         }
         const navId = CATEGORY_NAV_ID[activeCategory];
         const mapKey = navId.startsWith('nav-') ? navId.slice(4) : null;
         return (mapKey && processedNavMap[mapKey]) || navContent;
-    }, [activeCategory, processedNavMap, navContent, isPublicSiteOpen]);
+    }, [activeCategory, processedNavMap, navContent, useStandaloneNav]);
 
     const isCustomPage = _.values(CUSTOM_PAGE_ID).some(
         (pageId: string) => pageId === params[TS_PAGE_ID_PARAM],
@@ -212,13 +224,6 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
             props?.pageContext?.iframeUrl &&
             version.iframeUrl === props?.pageContext?.iframeUrl,
     );
-
-    // True when loaded inside a VersionIframe's nested <iframe> (its src carries ?_iframe=1).
-    // This is body content only — the outer wrapper page owns the chrome (Header/SecondaryHeader),
-    // so the nested content must never render its own copy.
-    const isIframeMode =
-        typeof window !== 'undefined' &&
-        new URLSearchParams(location.search).get('_iframe') === '1';
 
     // The walkthroughs overview is a card-grid landing page (like home) — no
     // in-page nav to browse, so skip the left sidebar entirely and let the
