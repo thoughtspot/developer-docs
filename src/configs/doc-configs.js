@@ -22,8 +22,8 @@ module.exports = {
         //   'https://developers.thoughtspot.com/docs/26.3.0.cl?pageid=whats-new'
         // - GA: ' /docs/whats-new'
         //linkHref: '/docs/whats-new',
-        linkHref: '/docs/26.12.0.cl?pageid=whats-new',
-        linkText: 'Version 26.12.0.cl',
+        linkHref: '/docs/27.1.0.cl?pageid=whats-new',
+        linkText: 'Version 27.1.0.cl',
         openInNewTab: true,
     },
     TYPE_DOC_PREFIX: 'typedoc',
@@ -31,6 +31,12 @@ module.exports = {
     DEFAULT_PREVIEW_HOST: 'https://try-everywhere.thoughtspot.cloud/v2',
     DEFAULT_APP_ROOT: '/everywhere',
     IS_PUBLIC_SITE_OPEN: 'isPublicSiteOpen',
+    IS_TOP_NAVBAR_PARAM: 'isTopNavbar',
+    IS_DARK_MODE_PARAM: 'isDarkMode',
+    HIDE_SPOTTER_CODE_PARAM: 'hideSpotterCode',
+    DOC_HOST_EVENTS: {
+        UPDATE_EMBED_CONFIG: 'updateEmbedConfig',
+    },
     TS_DEMO_LOGIN: '/callosum/v1/session/demo/login',
     TS_SESSION_TOKEN: '/prism/?op=GetSessionToken',
     TS_INFO: '/callosum/v1/session/info',
@@ -48,9 +54,15 @@ module.exports = {
     },
     VERSION_DROPDOWN: [
         {
-            label: '26.12.0.cl',
+            label: '27.1.0.cl',
             link: ' ',
             subLabel: 'Cloud (Latest)',
+            iframeUrl: 'https://developer-docs-27-1-0-cl.vercel.app/docs/',
+        },
+        {
+            label: '26.12.0.cl',
+            link: '26.12.0.cl',
+            subLabel: 'Cloud',
             iframeUrl: 'https://developer-docs-26-12-0-cl.vercel.app/docs/',
         },
         {
@@ -64,12 +76,6 @@ module.exports = {
            link: '26.10.0.cl',
            subLabel: 'Cloud',
            iframeUrl: 'https://developer-docs-26-10-0-cl.vercel.app/docs/',
-        },
-        {
-           label: '26.9.0.cl',
-           link: '26.9.0.cl',
-           subLabel: 'Cloud',
-           iframeUrl: 'https://developer-docs-26-9-0-cl.vercel.app/docs/',
         },
         {
            label: '26.9.0.sw',
@@ -176,8 +182,11 @@ module.exports = {
                 'spotter-agent-data-literacy-apis', 'spotter-agent-sharing-apis',
                 'spotter-agent-instructions', 'spotter-agent-conversation-mgmt-apis',
                 'process-conversation-output', 'spotter-memory-migration', 'spotter-apis-classic',
-                'spotter-nl-instructions', 'timezone-aware-filtering', 'style-customization-apis',
+                'spotter-nl-instructions', 'spotter-analyst-api', 'spotter-usage-data-api',
+                'timezone-aware-filtering', 'style-customization-apis',
                 'manual-translation-api',
+                'feature-management', 'input-table-api', 'link-customization-api', 'version-control-v2-api',
+                'column-aliases-api', 'metadata-index-apis', 'fetch-sql-query',
                 'webhooks-rest-api', 'rest-v2-changelog', 'rest-v1-changelog',
             ],
         },

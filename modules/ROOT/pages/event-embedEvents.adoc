@@ -94,7 +94,8 @@ Fires at the beginning of the loading process.
 . `NoCookieAccess` +
 Some browsers (Safari in particular) default to strict settings on cookie origins that prohibit the standard SSO process. This event fires if cookies are restricted by a user's browser.
 . `AuthExpire` +
-Fires if SSO does not complete and if the ThoughtSpot session times out at some point. Listen to the `AuthExpire` event in the load process to determine when it is safe to show the ThoughtSpot content and listen to it after loading to hide the ThoughtSpot login screen if the session expires for some reason.
+Fires if SSO does not complete and if the ThoughtSpot session times out at some point. Listen to the `AuthExpire` event in the load process to determine when it is safe to show the ThoughtSpot content and listen to it after loading to hide the ThoughtSpot login screen if the session expires for some reason. The embedded application emits `AuthExpire` once each time the session expires after loading, and not on every session check. It emits the event again if the session becomes valid again, for example when your application supplies a new token, and then expires.
+
 . `AuthInit` +
 Fires when the SSO process is completed correctly. The event does not fire when an SSO process fails. The logged-in user GUID is available in the `AuthInit` event response.
 +
@@ -434,6 +435,49 @@ The `payload.data` object is of type `SharePersonalizedViewPayload`. All propert
 | string[]
 | GUIDs of the users and groups whose access this share removed.
 |===
+
+[#liveboard-load-events]
+=== Liveboard header, top users, and render events
+// SOURCE: sdk-changelog.md; SDK types.ts (EmbedEvent.LiveboardHeaderLoaded, EmbedEvent.LiveboardTopUsersLoaded, EmbedEvent.LiveboardRendered)
+
+The following `EmbedEvent` members are available from ThoughtSpot Cloud 27.1.0.cl and Visual Embed SDK 1.56.0.
+
+[cols="1,1,3"]
+|===
+| Event | Cluster version | Description
+
+| `EmbedEvent.LiveboardHeaderLoaded`
+| 27.1.0.cl
+| Emitted when the header of a Liveboard has loaded. The header loads before the visualizations, so you can use this event to show early content or trigger actions without waiting for the full Liveboard to render.
+
+| `EmbedEvent.LiveboardTopUsersLoaded`
+| 27.1.0.cl
+| Emitted when the top users, which are the recent viewers of a Liveboard, have loaded. The payload contains `topUsers`, an array of objects with `id` and `displayName`.
+
+| `EmbedEvent.LiveboardRendered`
+| 27.1.0.cl
+| Emitted when the Liveboard shell loads. Starting with SDK 1.56.0, the payload carries basic data about the rendered Liveboard. Earlier SDK versions send an empty payload, so check that a property is present before you use it.
+|===
+
+The payload of `EmbedEvent.LiveboardHeaderLoaded` includes `name`, `description`, `author`, `dateCreated`, `dateModified`, `modifiedBy`, `isFavorite`, `isDiscoverable`, `permission`, `dataSourceAccessLevel`, `orderedTabs`, `tabs`, `liveboardFilters`, and `parameters`.
+
+The payload of `EmbedEvent.LiveboardRendered` includes `liveboardId`, `name`, `description`, `activeTabId`, `tabs`, `vizCount`, `visualizations`, `groups`, `activeViewId`, `defaultViewId`, `objectAccessLevel`, `dataSourceNamesWithNoAccess`, `personalisedViews`, `filterGroupCount`, and `parameterCount`.
+
+[source,JavaScript]
+----
+liveboardEmbed.on(EmbedEvent.LiveboardHeaderLoaded, (payload) => {
+    console.log('Liveboard header is loaded', payload);
+});
+
+liveboardEmbed.on(EmbedEvent.LiveboardTopUsersLoaded, (payload) => {
+    console.log('Top users loaded', payload);
+});
+
+liveboardEmbed.on(EmbedEvent.LiveboardRendered, (payload) => {
+    // Check that a property is present before you use it
+    console.log('Liveboard rendered', payload);
+});
+----
 
 [#data-app-embed-events]
 === Embed events for Apps

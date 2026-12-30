@@ -13,6 +13,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { Seo } from '../Seo';
 import { queryStringParser, isPublicSite } from '../../utils/app-utils';
 import { useRadianceTheme } from '../../utils/radiance';
+import { EmbedConfig, getEmbedConfig } from '../../utils/embed-config';
 import { passThroughHandler, fetchChild, getPageIdFromHref } from '../../utils/doc-utils';
 import Header from '../Header';
 import SecondaryHeader, { DocCategory, CATEGORY_PAGEIDS, CATEGORY_NAV_ID } from '../SecondaryHeader';
@@ -22,6 +23,7 @@ import Document from '../Document';
 import Search from '../Search';
 import '../../assets/styles/index.scss';
 import '../../assets/styles/radiance-home.css';
+import '../../assets/styles/top-navbar.scss';
 import { getAlgoliaIndex } from '../../configs/algolia-search-config';
 import RenderPlayGround from './playGround/RESTAPI';
 import GraphQLPlayGround from './playGround/GraphQL';
@@ -42,6 +44,7 @@ import {
     CUSTOM_PAGE_ID,
     BUILD_ENVS,
     VERSION_DROPDOWN,
+    DOC_HOST_EVENTS,
 } from '../../configs/doc-configs';
 import {
     LEFT_NAV_WIDTH_DESKTOP,
@@ -138,6 +141,13 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
     });
     const [isDarkMode, setDarkMode] = useState<boolean>(() => {
         if (typeof window === 'undefined') return false;
+        if (!isPublicSite(location.search)) {
+            const { isDarkMode: hostDarkMode } = getEmbedConfig();
+            if (hostDarkMode !== null) return hostDarkMode;
+            const storedChoice = localStorage.getItem('themeMode');
+            if (storedChoice) return storedChoice === 'dark';
+            return false;
+        }
         // URL param takes highest priority (set by embedding product to pass its theme).
         const urlParams = new URLSearchParams(window.location.search);
         const darkModeParam = urlParams.get('isDarkMode');
@@ -145,12 +155,6 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
             const isDark = darkModeParam === 'true';
             localStorage.setItem('themeMode', isDark ? 'dark' : 'light');
             return isDark;
-        }
-        // In-product (embedded) presentation always uses light mode — product UI has no theme toggle.
-        if (!isPublicSite(location.search)){
-            const explicitChoice = localStorage.getItem('themeMode');
-            if (explicitChoice) return explicitChoice === 'dark';
-            return false;
         }
         /* themeMode is only written when the user explicitly clicks the toggle.
            If absent, follow OS preference fresh every load. */
@@ -190,16 +194,28 @@ const DevDocTemplate: FC<DevDocTemplateProps> = (props) => {
         return allHtmls.flatMap((html) => fetchChild(html));
     }, [processedNavMap]);
 
+    // True when loaded inside a VersionIframe's nested <iframe> (its src carries ?_iframe=1).
+    // This is body content only — the outer wrapper page owns the chrome (Header/SecondaryHeader),
+    // so the nested content must never render its own copy.
+    const isIframeMode =
+        typeof window !== 'undefined' &&
+        new URLSearchParams(location.search).get('_iframe') === '1';
+
+    // A versioned page nested in the standalone site's VersionIframe is always the standalone
+    // presentation, but window.self !== window.top makes isPublicSite() report false there. Without
+    // this, the nested page would fall back to the in-product nav (no Quickstarts, different groups).
+    const useStandaloneNav = isPublicSiteOpen || isIframeMode;
+
     // Pick the right sidebar content for the active category.
     // In-product (embedded) presentation has no category tabs — always show the merged nav.
     const activeNavContent = React.useMemo(() => {
-        if (!isPublicSiteOpen) {
+        if (!useStandaloneNav) {
             return processedNavMap[IN_PRODUCT_NAV_KEY] || navContent;
         }
         const navId = CATEGORY_NAV_ID[activeCategory];
         const mapKey = navId.startsWith('nav-') ? navId.slice(4) : null;
         return (mapKey && processedNavMap[mapKey]) || navContent;
-    }, [activeCategory, processedNavMap, navContent, isPublicSiteOpen]);
+    }, [activeCategory, processedNavMap, navContent, useStandaloneNav]);
 
     const isCustomPage = _.values(CUSTOM_PAGE_ID).some(
         (pageId: string) => pageId === params[TS_PAGE_ID_PARAM],
@@ -213,12 +229,14 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
             version.iframeUrl === props?.pageContext?.iframeUrl,
     );
 
-    // True when loaded inside a VersionIframe's nested <iframe> (its src carries ?_iframe=1).
-    // This is body content only — the outer wrapper page owns the chrome (Header/SecondaryHeader),
-    // so the nested content must never render its own copy.
-    const isIframeMode =
-        typeof window !== 'undefined' &&
-        new URLSearchParams(location.search).get('_iframe') === '1';
+    const [embedConfig, setEmbedConfig] = useState<EmbedConfig>(getEmbedConfig);
+    const isTopNavbar = !isPublicSiteOpen && embedConfig.isTopNavbar;
+    const hideSpotterCode = !isPublicSiteOpen && embedConfig.hideSpotterCode;
+
+    useEffect(() => {
+        if (isPublicSiteOpen || embedConfig.isDarkMode === null) return;
+        setDarkMode(embedConfig.isDarkMode);
+    }, [embedConfig.isDarkMode, isPublicSiteOpen]);
 
     // The walkthroughs overview is a card-grid landing page (like home) — no
     // in-page nav to browse, so skip the left sidebar entirely and let the
@@ -432,6 +450,13 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
     // Listen for messages from the iframe
     useEffect(() => {
         const handleMessage = (e) => {
+            if (
+                e.data?.type === DOC_HOST_EVENTS.UPDATE_EMBED_CONFIG &&
+                e.data?.data
+            ) {
+                setEmbedConfig(e.data.data);
+                return;
+            }
             if (e.data?.params || e.data?.subsection) {
                 console.log('Iframe message:', e.data);
 
@@ -628,7 +653,7 @@ const isVersionedIframe = VERSION_DROPDOWN.some(
                 <div className="leftNavContainer">
                     <LeftSidebar
                         backLink={getParentBackButtonLink()}
-                        navTitle={navTitle}
+                        navTitle={isTopNavbar ? docTitle : navTitle}
                         navContent={activeNavContent}
                         docWidth={width}
                         location={location}
@@ -737,7 +762,11 @@ if (isVersionedIframe) {
     };
 
     const getWrapperClassName = () => {
-        return isEmbeddedContext() ? 'embedded-mode' : '';
+        const classNames: string[] = [];
+        if (isEmbeddedContext()) classNames.push('embedded-mode');
+        if (isTopNavbar) classNames.push('top-navbar-mode');
+        if (hideSpotterCode) classNames.push('hide-spotter-code');
+        return classNames.join(' ');
     };
 
     const getCloudLatestVersion = () => {
@@ -889,6 +918,14 @@ if (isVersionedIframe) {
                             leftNavOpen={leftNavOpen}
                             setLeftNavOpen={setLeftNavOpen}
                             isVersionedIframe={isVersionedIframe}
+                        />
+                    ) : isTopNavbar ? (
+                        <SecondaryHeader
+                            activeCategory={activeCategory}
+                            onCategoryChange={setActiveCategory}
+                            location={location}
+                            leftNavOpen={leftNavOpen}
+                            setLeftNavOpen={setLeftNavOpen}
                         />
                     ) : !isVersionedIframe && !isMaxMobileResolution && (
                         // In-product presentation has no tabs — show just the nav

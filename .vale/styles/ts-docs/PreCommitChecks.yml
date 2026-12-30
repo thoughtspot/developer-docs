@@ -1,15 +1,18 @@
 # ts-docs/PreCommitChecks.yml
 # Flags content that must be removed or replaced before committing.
 # Covers unfilled template tokens and Git merge conflict markers.
-# Applied to raw source (raw:) so tokens in AsciiDoc attributes
+# Unresolved TODO comments and draft notes are checked by UnresolvedDraftNotes.yml.
+# Applied to raw source (scope: raw) so tokens in AsciiDoc attributes
 # and headers are also caught.
+# NOTE: use `tokens:` (not `raw:`). For existence rules, Vale joins all
+# `raw:` entries into one regex, so the individual patterns never match.
 extends: existence
 message: "Pre-commit issue: '%s' — remove or replace before committing."
 level: error
 nonword: true
-raw:
+scope: raw
+tokens:
   # ---- Standard template tokens ---------------------------
-  - '<version>'
   - '<Title'
   - '<slug>'
   - 'DOC-XXXX'
@@ -17,38 +20,30 @@ raw:
   - 'ENG-XXXX'
   - 'your-style-guide-url'
 
-  # ---- In-template TODO comments --------------------------
-  - 'TODO: verify with engineering'
-  - 'TODO: verify scope with engineering'
-  - 'TODO: add screenshot'
-  - 'TODO: confirm with'
-
   # ---- ThoughtSpot template tokens ------------------------
   # Tokens used in modules/_templates/*.adoc that must be
   # replaced before a page is published.
+  # (Placeholders that are legitimate in code samples, such as
+  # <your-instance> and <token>, are in CodeSamplePlaceholders.yml.)
   - '<Title: '
   - '<Title —'
   - '<One sentence:'
   - '<Add a unique ID'
   - '<comma-separated terms'
-  - '<version>'
   - '<DOC-XXXX>'
   - '<role or permission'
   - '<system or resource'
-  - '<file-name>'
-  - 'your-instance'
-  - 'liveboard-GUID'
-  - '<your-instance>'
-  - '<liveboard-GUID>'
-  - '<username>'
-  - '<token>'
-  - '<endpoint>'
 
   # ---- Add your own template placeholder patterns ---------
   # - '<YOUR-TOKEN>'
 
   # ---- Git merge conflict markers -------------------------
   # These must never appear in committed or published content.
-  - '^<{7}\s.*$'
-  - '^={7}$'
-  - '^>{7}\s.*$'
+  # (?m) makes ^ and $ match at line boundaries in the raw source.
+  # Only the 7-character marker is matched (the rest of the line is checked
+  # with a lookahead): Vale drops any match whose text contains an accepted
+  # vocabulary word, so a branch name such as 'feature-Liveboard-fix' on the
+  # '>>>>>>>' line would otherwise hide a real conflict marker.
+  - '(?m)^<{7}(?=\s)'
+  - '(?m)^={7}$'
+  - '(?m)^>{7}(?=\s)'

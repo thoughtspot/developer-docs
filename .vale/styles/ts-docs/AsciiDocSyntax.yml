@@ -1,53 +1,66 @@
 # ts-docs/AsciiDocSyntax.yml
 # Flags AsciiDoc markup and convention issues that cause rendering
 # problems in Antora or break accessibility and link integrity.
-# All patterns run on raw source text before Vale strips markup.
+# Patterns run on raw source text before Vale strips markup.
 #
 # Checks:
-#   - Unresolved attribute references {attr-name}
-#   - Bare or malformed URL macros
-#   - Missing blank line before list items
 #   - Source blocks without a language tag
 #   - Image macros with empty alt text (accessibility)
 #   - Xref and hyperlink convention violations (Antora)
+#   - Include and image path conventions (guard checks, see below)
+#
+# Removed because they cannot be expressed reliably as a regex:
+#   - Unresolved {attr} references (cannot tell defined from undefined
+#     attributes; ~1,400 false positives)
+#   - "Bare URL" pattern (matched every normal link macro; ~976)
+#   - "Missing blank line before a list item" (matched every list item; ~5,200)
+#
+# Patterns match only the macro prefix and test the rest with a lookahead: Vale
+# drops any match whose text contains an accepted vocabulary word
+# (ts-vocab/accept.txt), which would hide macros whose path contains one.
+#
+# NOTE: uses `tokens:` with `scope: raw` and `nonword: true`. Do not switch
+# to `raw:` — for existence rules, Vale joins all `raw:` entries into ONE
+# regex, so none of the individual patterns would ever match. Without
+# `nonword: true`, patterns that start with `[` or `^` cannot match.
 extends: existence
 message: "AsciiDoc markup or convention issue: '%s'. Check formatting."
 level: warning
-raw:
-  # ---- Attribute references --------------------------------
-  # Unresolved attribute references (common in Antora content).
-  # Matches {attr-name} that is NOT followed by a + continuation.
-  - '\{[a-z][a-z0-9-]+\}(?!\+)'
-
-  # ---- URL macros ------------------------------------------
-  # Bare URLs without a link macro - render literally in some outputs.
-  # Matches http(s)://... followed by an unclosed bracket.
-  - 'https?://\S+\[(?!\])'
-
-  # ---- List formatting -------------------------------------
-  # Missing blank line before a list item - common cause of list
-  # items rendering as plain text instead of a list.
-  - '^[*-]\s'
-
+nonword: true
+scope: raw
+tokens:
   # ---- Source blocks ---------------------------------------
   # Source block without a language tag produces unhighlighted output.
   # Use [source,language], e.g. [source,javascript] or [source,bash].
-  - '^\[source\]$'
-  - '^\[source,\s*\]$'
+  - '(?m)^\[source\]$'
+  - '(?m)^\[source,\s*\]$'
 
   # ---- Image alt text (accessibility) ----------------------
   # Image macros with empty alt text break screen readers (WCAG 2.1 AA).
   # FAIL: image::diagram.png[]      PASS: image::diagram.png[API flow diagram]
   # FAIL: image:icon.png[]          PASS: image:icon.png[Settings icon]
-  - 'image::[^\[]+\[\s*\]'
-  - 'image:[^:][^\[]+\[\s*\]'
+  - 'image::(?=[^\[\n]+\[\s*\])'
+  - 'image:(?=[^:\n][^\[\n]*\[\s*\])'
 
   # ---- Xref and hyperlink conventions (Antora) -------------
   # Double-bracket cross-reference: Antora recommends xref: syntax.
-  - '<<[a-zA-Z_][^>]*>>'
+  - '<<(?=[a-zA-Z_][^>]*>>)'
   # xref: macro with empty display text — readers need descriptive text.
-  - 'xref:[^\[]+\[\s*\]'
+  - 'xref:(?=[^\[\n]+\[\s*\])'
   # link: macro for an internal .adoc file — use xref: instead.
-  - 'link:[^\[]*\.adoc\['
+  - 'link:(?=[^\[\n]*\.adoc\[)'
   # External link macro with empty display text.
-  - 'link:https?://[^\[]+\[\s*\]'
+  - 'link:(?=https?://[^\[\n]+\[\s*\])'
+
+  # ---- Include and image path conventions ------------------
+  # Convention in this repo: includes use {path}/file.adoc (or a path under
+  # generated/), and images use ./images/name.png or images/name.png (the
+  # files live in static/doc-images/images/). These guards flag the forms
+  # that break the site build: parent-directory, absolute, and URL paths.
+  # They do not check that the target file exists; Vale cannot do that.
+  # FAIL: include::../partials/x.adoc[]   include::/x.adoc[]   include::https://...[]
+  # FAIL: image::/images/x.png[Alt]  image::../x.png[Alt]  image::{attr}/x.png[Alt]
+  - '(?m)^[ \t]*include::(?:\.\./|/|https?://)(?=[^\[\n]*\[)'
+  # (?!:) stops the regex from backtracking to a single colon and then
+  # treating the second colon as the start of the target.
+  - '\bimage::?(?!:)(?!(?:\./)?images/)(?=[^\[\s]+\[[^\]\n]*\])'
